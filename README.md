@@ -23,6 +23,43 @@ This stack is compatible with Podman Compose.
   podman-compose up -d --build
   ```
 
+## Deploy to Vercel (Neon)
+This repo supports Vercel deployment using:
+- `api/index.py` (ASGI entrypoint for Vercel)
+- `vercel.json` (routing + function include files)
+
+### 1) Create Neon Postgres
+- Create a Neon project/database.
+- Copy the pooled Postgres connection string.
+- Ensure it includes TLS (`sslmode=require`).
+
+### 2) Create Vercel project
+- Import this GitHub repository into Vercel.
+- Framework preset: `Other` (Python runtime from `vercel.json`).
+
+### 3) Configure environment variables in Vercel
+- `DATABASE_URL` = Neon connection string
+- `ASKLOG_SESSION_SECRET` = long random secret
+- `ASKLOG_SESSION_COOKIE_NAME` = `asklog_session`
+- `ASKLOG_BOOTSTRAP_ADMIN_USERNAME` = your admin username
+- `ASKLOG_BOOTSTRAP_ADMIN_PASSWORD` = strong admin password
+
+### 4) Deploy
+- Trigger deployment from Vercel UI (or push to connected branch).
+- Open your Vercel URL and verify:
+  - `/`
+  - `/about`
+  - `/static/css/style.css`
+
+### 5) Custom domain
+- In Vercel Project Settings -> Domains, add your domain.
+- Follow Vercel DNS instructions (A/CNAME).
+- TLS is handled automatically by Vercel.
+
+### Notes for serverless runtime
+- Cold starts may increase first-request latency.
+- Keep long-running/background jobs outside request handlers.
+
 ## UI style structure
 - Styles are maintained in `app/static/css/style.css`.
 - Base template `app/templates/layout.html` loads `/static/css/style.css`.
