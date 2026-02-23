@@ -1,4 +1,16 @@
+function readThemeFromDocument() {
+  const attr = document.documentElement.getAttribute("data-theme");
+  if (attr === "dark" || attr === "light") {
+    return attr;
+  }
+  return null;
+}
+
 function resolveTheme() {
+  const fromDocument = readThemeFromDocument();
+  if (fromDocument) {
+    return fromDocument;
+  }
   const stored = window.localStorage.getItem("asklog_theme");
   if (stored === "dark" || stored === "light") {
     return stored;
@@ -38,6 +50,7 @@ function initThemeToggle() {
     applyTheme(next);
     try {
       window.localStorage.setItem("asklog_theme", next);
+      document.cookie = `asklog_theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
     } catch (_err) {
       // Ignore storage failures; theme still applies for this page view.
     }

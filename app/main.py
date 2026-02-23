@@ -109,6 +109,7 @@ LOGIN_RATE_LIMITER = LoginRateLimiter(
     max_attempts=LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
     window_seconds=LOGIN_RATE_LIMIT_WINDOW_SECONDS,
 )
+THEME_COOKIE_NAME = "asklog_theme"
 
 
 @app.on_event("startup")
@@ -307,7 +308,16 @@ def render_template(
 ):
     current_user = get_optional_user(request, session)
     csrf_token, signed_csrf_token, should_set_csrf_cookie = get_or_create_csrf_tokens(request)
-    merged = {"request": request, "current_user": current_user, "csrf_token": csrf_token, **context}
+    theme_preference = request.cookies.get(THEME_COOKIE_NAME)
+    if theme_preference not in {"light", "dark"}:
+        theme_preference = None
+    merged = {
+        "request": request,
+        "current_user": current_user,
+        "csrf_token": csrf_token,
+        "theme_preference": theme_preference,
+        **context,
+    }
     response = templates.TemplateResponse(template_name, merged, status_code=status_code)
     if should_set_csrf_cookie:
         set_csrf_cookie(response, signed_csrf_token)
