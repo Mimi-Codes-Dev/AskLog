@@ -1,5 +1,6 @@
 import os
 import re
+from datetime import timezone
 from typing import Annotated
 from uuid import UUID
 
@@ -424,6 +425,9 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
     current_user = get_optional_user(request, session)
+    created_at_utc = post.created_at.astimezone(timezone.utc)
+    updated_at_utc = post.updated_at.astimezone(timezone.utc)
+    show_updated_at = abs((post.updated_at - post.created_at).total_seconds()) >= 60
 
     return render_template(
         request,
@@ -431,6 +435,9 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
         "post.html",
         {
             "post": post,
+            "created_at_display": created_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
+            "updated_at_display": updated_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
+            "show_updated_at": show_updated_at,
             "prompt_html": render_markdown_safe(post.prompt),
             "response_html": render_markdown_safe(post.response),
             "prompt_raw": post.prompt,

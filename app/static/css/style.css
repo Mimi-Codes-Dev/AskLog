@@ -232,6 +232,15 @@ a:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.post-summary-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.post-summary-actions .btn {
+  width: auto;
+}
+
 form {
   margin: 0;
 }

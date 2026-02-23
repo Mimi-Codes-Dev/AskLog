@@ -7,7 +7,14 @@
 
   <section class="card stack post-summary-card">
     <div class="card-head">
-      <span class="meta">Created: {{ post.created_at }} | Updated: {{ post.updated_at }}</span>
+      <span class="meta">
+        Created:
+        <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ created_at_display }}</time>
+        {% if show_updated_at %}
+          | Updated:
+          <time data-localize="datetime" datetime="{{ post.updated_at.isoformat() }}">{{ updated_at_display }}</time>
+        {% endif %}
+      </span>
     </div>
     <div class="data-grid post-meta-grid">
       <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
@@ -16,7 +23,9 @@
       <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>
     </div>
     {% if can_delete %}
-      <a class="btn btn--danger" href="/post/{{ post.id }}/delete">Delete Post</a>
+      <div class="post-summary-actions">
+        <a class="btn btn--danger" href="/post/{{ post.id }}/delete">Delete Post</a>
+      </div>
     {% endif %}
   </section>
 
