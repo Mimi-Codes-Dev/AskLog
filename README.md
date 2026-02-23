@@ -93,6 +93,7 @@ Startup fails if required security env vars are missing.
 - `GET /new` create form (requires login)
 - `POST /new` create post (requires login + valid CSRF token, records author)
 - `GET /post/{id}` post detail
+- `GET /post/{id}/delete` delete confirmation page (requires login + delete permission)
 - `POST /post/{id}/delete` delete post (requires login + valid CSRF token; writer own posts only, admin any post)
 - `GET /login` / `POST /login` (`POST` requires valid CSRF token)
 - `POST /logout` (requires valid CSRF token)

@@ -13,10 +13,7 @@
       <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>
     </div>
     {% if can_delete %}
-      <form method="post" action="/post/{{ post.id }}/delete" onsubmit="return confirm('Delete this post?');">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <button class="btn btn--danger" type="submit">Delete Post</button>
-      </form>
+      <a class="btn btn--danger" href="/post/{{ post.id }}/delete">Delete Post</a>
     {% endif %}
   </section>
 

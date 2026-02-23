@@ -353,6 +353,28 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
     )
 
 
+@app.get("/post/{post_id}/delete")
+def delete_post_confirm(post_id: UUID, request: Request, session: Session = Depends(get_session)):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if not can_delete_post(current_user, post):
+        raise HTTPException(status_code=403, detail="not allowed to delete this post")
+
+    return render_template(
+        request,
+        session,
+        "post_delete_confirm.html",
+        {
+            "post": post,
+        },
+    )
+
+
 @app.post("/post/{post_id}/delete")
 def delete_post(
     post_id: UUID,
