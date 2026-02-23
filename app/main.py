@@ -300,7 +300,10 @@ def about(request: Request, session: Session = Depends(get_session)):
 
 @app.get("/new")
 def new_post_form(request: Request, session: Session = Depends(get_session)):
-    return render_template(request, session, "new.html", {})
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    return render_template(request, session, "new.html", {"creator_username": current_user.username})
 
 
 @app.post("/new")
@@ -314,16 +317,22 @@ def create_post(
     tags: Annotated[str, Form()] = "",
     session: Session = Depends(get_session),
 ):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
     if not title.strip() or not prompt.strip() or not response.strip():
         return render_template(
             request,
             session,
             "new.html",
-            {"error": "title, prompt, response are required"},
+            {"error": "title, prompt, response are required", "creator_username": current_user.username},
             status_code=400,
         )
 
     new_post = Post(
+        author_user_id=current_user.id,
+        author_username=current_user.username,
         title=title.strip(),
         prompt=prompt.strip(),
         response=response.strip(),

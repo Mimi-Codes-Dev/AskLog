@@ -89,8 +89,8 @@ Startup fails if required security env vars are missing.
 - `GET /` all posts (newest first)
 - `GET /about` onboarding and platform overview page
 - `GET /verified` only `expert_verified`
-- `GET /new` create form
-- `POST /new` create post (`status=unverified`)
+- `GET /new` create form (requires login)
+- `POST /new` create post (`status=unverified`, requires login, records author)
 - `GET /post/{id}` post detail + verifications + verification form
 - `POST /post/{id}/verify` add verification + update post status (requires logged-in `expert` or `admin` + valid CSRF token)
 - `GET /login` / `POST /login`
@@ -102,6 +102,7 @@ Startup fails if required security env vars are missing.
 - Bootstrap admin account is created on startup if it does not exist (from env vars above).
 - Public registration is disabled.
 - Accounts are created by admin only at `/admin/users`.
+- Writing posts requires login. New posts store author user id + username snapshot.
 - Only `expert` or `admin` can submit verification.
 - `viewer` can browse and create posts, but cannot verify.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).

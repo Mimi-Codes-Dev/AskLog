@@ -8,6 +8,7 @@
       <span class="meta">Created: {{ post.created_at }} | Updated: {{ post.updated_at }}</span>
     </div>
     <div class="data-grid">
+      <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
       <div><strong>Model:</strong> {{ post.model or "-" }}</div>
       <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
       <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>

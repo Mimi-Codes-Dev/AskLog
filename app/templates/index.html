@@ -10,7 +10,7 @@
             <a href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
             <span class="status-badge status-{{ post.status }}">{{ post.status }}</span>
           </div>
-          <div class="meta">Created: {{ post.created_at }}</div>
+          <div class="meta">Created: {{ post.created_at }} | By: {{ post.author_username or "unknown" }}</div>
         </article>
       {% endfor %}
     </section>

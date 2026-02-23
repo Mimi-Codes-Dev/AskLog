@@ -61,6 +61,16 @@ class Post(SQLModel, table=True):
     __tablename__ = "posts"
 
     id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    author_user_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    author_username: str | None = Field(default=None)
     title: str
     prompt: str
     response: str

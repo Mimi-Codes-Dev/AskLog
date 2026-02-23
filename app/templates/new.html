@@ -2,6 +2,7 @@
 {% block title %}New AskLog Post{% endblock %}
 {% block content %}
   <h1 class="page-title">New Post</h1>
+  <p class="meta">Creating as <strong>{{ creator_username or current_user.username }}</strong>.</p>
   {% if error %}
     <p class="error">{{ error }}</p>
   {% endif %}

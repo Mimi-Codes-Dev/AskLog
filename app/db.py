@@ -77,6 +77,50 @@ def apply_non_destructive_migrations() -> None:
         conn.execute(
             text(
                 """
+                ALTER TABLE posts
+                ADD COLUMN IF NOT EXISTS author_user_id UUID
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                ALTER TABLE posts
+                ADD COLUMN IF NOT EXISTS author_username VARCHAR
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'fk_posts_author_user_id'
+                    ) THEN
+                        ALTER TABLE posts
+                        ADD CONSTRAINT fk_posts_author_user_id
+                        FOREIGN KEY (author_user_id)
+                        REFERENCES users(id)
+                        ON DELETE SET NULL;
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_posts_author_user_id
+                ON posts(author_user_id)
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
                 CREATE TABLE IF NOT EXISTS audit_logs (
                     id UUID PRIMARY KEY,
                     actor_user_id UUID NULL REFERENCES users(id) ON DELETE SET NULL,
