@@ -55,6 +55,7 @@
     <p class="meta">Submitting as <strong>{{ current_user.username }}</strong> ({{ current_user.role }}).</p>
     <div class="card">
       <form class="form" method="post" action="/post/{{ post.id }}/verify">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <div class="field">
           <label for="new_status">New status</label>
           <select id="new_status" name="new_status" required>

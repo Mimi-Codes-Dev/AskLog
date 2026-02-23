@@ -57,6 +57,32 @@ def apply_non_destructive_migrations() -> None:
                 """
             )
         )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id UUID PRIMARY KEY,
+                    actor_user_id UUID NULL REFERENCES users(id) ON DELETE SET NULL,
+                    actor_username VARCHAR NULL,
+                    action VARCHAR NOT NULL,
+                    target_type VARCHAR NULL,
+                    target_id VARCHAR NULL,
+                    ip VARCHAR NULL,
+                    user_agent VARCHAR NULL,
+                    result VARCHAR NOT NULL,
+                    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_actor_user_id ON audit_logs(actor_user_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_actor_username ON audit_logs(actor_username)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_action ON audit_logs(action)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_target_type ON audit_logs(target_type)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_target_id ON audit_logs(target_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_result ON audit_logs(result)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_created_at ON audit_logs(created_at)"))
 
 
 def bootstrap_admin() -> None:

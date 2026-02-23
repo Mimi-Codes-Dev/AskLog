@@ -8,6 +8,7 @@
       <p class="error">{{ error }}</p>
     {% endif %}
     <form class="form" method="post" action="/admin/users/create">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
         <label for="new-username">Username</label>
         <input id="new-username" name="username" required />
@@ -40,6 +41,7 @@
           <p class="meta">role={{ u.role }} | created={{ u.created_at }}</p>
 
           <form class="form" method="post" action="/admin/users/{{ u.id }}/role">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <div class="field">
               <label for="role-{{ u.id }}">Role</label>
               <select id="role-{{ u.id }}" name="role">
@@ -53,10 +55,12 @@
 
           {% if u.is_active %}
             <form method="post" action="/admin/users/{{ u.id }}/disable">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="btn btn--danger" type="submit">Disable</button>
             </form>
           {% else %}
             <form method="post" action="/admin/users/{{ u.id }}/enable">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="btn btn--secondary" type="submit">Enable</button>
             </form>
           {% endif %}

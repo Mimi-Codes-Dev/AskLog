@@ -127,3 +127,38 @@ class Verification(SQLModel, table=True):
             server_default=func.now(),
         ),
     )
+
+
+class AuditLog(SQLModel, table=True):
+    __tablename__ = "audit_logs"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    actor_user_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    actor_username: str | None = Field(default=None, index=True)
+    action: str = Field(nullable=False, index=True)
+    target_type: str | None = Field(default=None, index=True)
+    target_id: str | None = Field(default=None, index=True)
+    ip: str | None = Field(default=None)
+    user_agent: str | None = Field(default=None)
+    result: str = Field(nullable=False, index=True)
+    details: dict[str, str] = Field(
+        default_factory=dict,
+        sa_column=Column("metadata", JSONB, nullable=False),
+    )
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            index=True,
+            server_default=func.now(),
+        ),
+    )

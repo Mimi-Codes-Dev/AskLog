@@ -3,8 +3,8 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, status
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import desc
 from sqlmodel import Session, select
@@ -15,15 +15,21 @@ from app.models import (
     ALLOWED_STATUSES,
     ROLE_OPTIONS,
     STATUS_OPTIONS,
+    AuditLog,
     Post,
     User,
     Verification,
     utcnow,
 )
+from app.rate_limit import LoginRateLimiter
 from app.security import (
+    create_csrf_token,
     create_session_token,
+    csrf_tokens_match,
     hash_password,
     read_session_token,
+    read_signed_csrf_token,
+    sign_csrf_token,
     validate_password_strength,
     verify_password,
 )
@@ -34,11 +40,63 @@ templates = Jinja2Templates(directory="app/templates")
 
 VERIFY_ROLES = {"expert", "admin"}
 SESSION_COOKIE_NAME = os.getenv("ASKLOG_SESSION_COOKIE_NAME", "asklog_session")
+CSRF_COOKIE_NAME = os.getenv("ASKLOG_CSRF_COOKIE_NAME", "asklog_csrf")
+
+
+SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
+
+
+def parse_bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def parse_int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    if value <= 0:
+        return default
+    return value
+
+
+COOKIE_SECURE = parse_bool_env("ASKLOG_COOKIE_SECURE", default=False)
+LOGIN_RATE_LIMIT_MAX_ATTEMPTS = parse_int_env("ASKLOG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS", default=10)
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = parse_int_env("ASKLOG_LOGIN_RATE_LIMIT_WINDOW_SECONDS", default=600)
+LOGIN_RATE_LIMITER = LoginRateLimiter(
+    max_attempts=LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
+    window_seconds=LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+)
 
 
 @app.on_event("startup")
 def on_startup() -> None:
     init_db()
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
+        "form-action 'self'; frame-ancestors 'none'"
+    )
+
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    is_https = request.url.scheme == "https" or forwarded_proto == "https"
+    if COOKIE_SECURE or is_https:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
+
+    return response
 
 
 def validate_status_or_400(candidate: str) -> str:
@@ -64,12 +122,26 @@ def parse_checklist_keys(raw: str) -> dict[str, bool]:
     return {key: True for key in keys}
 
 
+def get_client_ip(request: Request) -> str:
+    forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if forwarded_for:
+        return forwarded_for
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def login_rate_limit_key(request: Request, username: str) -> str:
+    ip = get_client_ip(request)
+    return f"{ip}:{username.strip().lower()}"
+
+
 def get_optional_user(request: Request, session: Session) -> User | None:
     token = request.cookies.get(SESSION_COOKIE_NAME)
     if not token:
         return None
 
-    user_id = read_session_token(token)
+    user_id = read_session_token(token, max_age_seconds=SESSION_MAX_AGE_SECONDS)
     if not user_id:
         return None
 
@@ -85,10 +157,74 @@ def set_login_cookie(response: RedirectResponse, user_id: UUID) -> None:
         key=SESSION_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=False,
+        secure=COOKIE_SECURE,
         samesite="lax",
-        max_age=60 * 60 * 24 * 7,
+        max_age=SESSION_MAX_AGE_SECONDS,
         path="/",
+    )
+
+
+def get_or_create_csrf_tokens(request: Request) -> tuple[str, str, bool]:
+    signed_token = request.cookies.get(CSRF_COOKIE_NAME)
+    if signed_token:
+        plain_token = read_signed_csrf_token(signed_token, max_age_seconds=SESSION_MAX_AGE_SECONDS)
+        if plain_token:
+            return plain_token, signed_token, False
+
+    plain_token = create_csrf_token()
+    new_signed_token = sign_csrf_token(plain_token)
+    return plain_token, new_signed_token, True
+
+
+def set_csrf_cookie(response: Response, signed_token: str) -> None:
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=signed_token,
+        httponly=False,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        max_age=SESSION_MAX_AGE_SECONDS,
+        path="/",
+    )
+
+
+def require_csrf_or_403(request: Request, form_token: str) -> None:
+    signed_cookie = request.cookies.get(CSRF_COOKIE_NAME)
+    if not signed_cookie:
+        raise HTTPException(status_code=403, detail="CSRF token is missing")
+    cookie_token = read_signed_csrf_token(signed_cookie, max_age_seconds=SESSION_MAX_AGE_SECONDS)
+    if not cookie_token:
+        raise HTTPException(status_code=403, detail="CSRF token is invalid")
+    if not form_token or not csrf_tokens_match(form_token, cookie_token):
+        raise HTTPException(status_code=403, detail="CSRF token mismatch")
+
+
+def add_audit_log(
+    session: Session,
+    request: Request,
+    action: str,
+    result: str,
+    *,
+    actor_user: User | None = None,
+    actor_username: str | None = None,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    details: dict[str, object] | None = None,
+) -> None:
+    metadata = {str(k): str(v) for k, v in (details or {}).items()}
+    session.add(
+        AuditLog(
+            actor_user_id=actor_user.id if actor_user else None,
+            actor_username=actor_username or (actor_user.username if actor_user else None),
+            action=action,
+            target_type=target_type,
+            target_id=target_id,
+            ip=get_client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+            result=result,
+            details=metadata,
+            created_at=utcnow(),
+        )
     )
 
 
@@ -100,8 +236,12 @@ def render_template(
     status_code: int = 200,
 ):
     current_user = get_optional_user(request, session)
-    merged = {"request": request, "current_user": current_user, **context}
-    return templates.TemplateResponse(template_name, merged, status_code=status_code)
+    csrf_token, signed_csrf_token, should_set_csrf_cookie = get_or_create_csrf_tokens(request)
+    merged = {"request": request, "current_user": current_user, "csrf_token": csrf_token, **context}
+    response = templates.TemplateResponse(template_name, merged, status_code=status_code)
+    if should_set_csrf_cookie:
+        set_csrf_cookie(response, signed_csrf_token)
+    return response
 
 
 def require_admin_user(request: Request, session: Session) -> User | RedirectResponse:
@@ -121,17 +261,22 @@ def render_admin_users_page(
     error: str | None = None,
 ):
     users = session.exec(select(User).order_by(User.created_at.desc())).all()
-    return templates.TemplateResponse(
+    csrf_token, signed_csrf_token, should_set_csrf_cookie = get_or_create_csrf_tokens(request)
+    response = templates.TemplateResponse(
         "admin_users.html",
         {
             "request": request,
             "current_user": current_user,
+            "csrf_token": csrf_token,
             "users": users,
             "role_options": ROLE_OPTIONS,
             "error": error,
         },
         status_code=status_code,
     )
+    if should_set_csrf_cookie:
+        set_csrf_cookie(response, signed_csrf_token)
+    return response
 
 
 @app.get("/")
@@ -208,11 +353,11 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
         select(Verification).where(Verification.post_id == post_id).order_by(desc(Verification.created_at))
     ).all()
 
-    return templates.TemplateResponse(
+    return render_template(
+        request,
+        session,
         "post.html",
         {
-            "request": request,
-            "current_user": current_user,
             "post": post,
             "verifications": verifications,
             "allowed_statuses": STATUS_OPTIONS,
@@ -225,11 +370,13 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
 def create_verification(
     post_id: UUID,
     request: Request,
+    csrf_token: Annotated[str, Form(...)],
     new_status: Annotated[str, Form(...)],
     checklist_keys: Annotated[str, Form()] = "",
     note: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
+    require_csrf_or_403(request, csrf_token)
     current_user = get_optional_user(request, session)
     if current_user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -251,8 +398,19 @@ def create_verification(
         created_at=utcnow(),
     )
 
+    old_status = post.status
     post.status = status_value
     post.updated_at = utcnow()
+    add_audit_log(
+        session,
+        request,
+        action="post_verify_submit",
+        result="success",
+        actor_user=current_user,
+        target_type="post",
+        target_id=str(post.id),
+        details={"old_status": old_status, "new_status": status_value},
+    )
     session.add(verification)
     session.add(post)
     session.commit()
@@ -273,8 +431,41 @@ def login(
     password: Annotated[str, Form(...)],
     session: Session = Depends(get_session),
 ):
-    user = session.exec(select(User).where(User.username == username.strip())).first()
+    clean_username = username.strip()
+    rate_limit_key = login_rate_limit_key(request, clean_username)
+
+    if LOGIN_RATE_LIMITER.is_limited(rate_limit_key):
+        add_audit_log(
+            session,
+            request,
+            action="login_fail",
+            result="rate_limited",
+            actor_username=clean_username,
+            target_type="user",
+            target_id=clean_username or None,
+        )
+        session.commit()
+        return render_template(
+            request,
+            session,
+            "login.html",
+            {"error": "Too many login attempts. Please try again later."},
+            status_code=429,
+        )
+
+    user = session.exec(select(User).where(User.username == clean_username)).first()
     if user is None or not user.is_active or not verify_password(password, user.password_hash):
+        LOGIN_RATE_LIMITER.add_failure(rate_limit_key)
+        add_audit_log(
+            session,
+            request,
+            action="login_fail",
+            result="invalid_credentials",
+            actor_username=clean_username,
+            target_type="user",
+            target_id=clean_username or None,
+        )
+        session.commit()
         return render_template(
             request,
             session,
@@ -283,15 +474,29 @@ def login(
             status_code=401,
         )
 
+    LOGIN_RATE_LIMITER.clear(rate_limit_key)
+    add_audit_log(
+        session,
+        request,
+        action="login_success",
+        result="success",
+        actor_user=user,
+        target_type="user",
+        target_id=str(user.id),
+    )
+    session.commit()
+
     response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
     set_login_cookie(response, user.id)
     return response
 
 
 @app.post("/logout")
-def logout():
+def logout(request: Request, csrf_token: Annotated[str, Form(...)]):
+    require_csrf_or_403(request, csrf_token)
     response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/")
     return response
 
 
@@ -306,11 +511,13 @@ def admin_users(request: Request, session: Session = Depends(get_session)):
 @app.post("/admin/users/create")
 def admin_create_user(
     request: Request,
+    csrf_token: Annotated[str, Form(...)],
     username: Annotated[str, Form(...)],
     password: Annotated[str, Form(...)],
     role: Annotated[str, Form(...)],
     session: Session = Depends(get_session),
 ):
+    require_csrf_or_403(request, csrf_token)
     current_user = require_admin_user(request, session)
     if isinstance(current_user, RedirectResponse):
         return current_user
@@ -356,6 +563,16 @@ def admin_create_user(
         created_at=utcnow(),
         updated_at=utcnow(),
     )
+    add_audit_log(
+        session,
+        request,
+        action="admin_create_user",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(user.id),
+        details={"new_role": clean_role, "username": clean_username},
+    )
     session.add(user)
     session.commit()
     return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
@@ -365,9 +582,11 @@ def admin_create_user(
 def admin_update_user_role(
     user_id: UUID,
     request: Request,
+    csrf_token: Annotated[str, Form(...)],
     role: Annotated[str, Form(...)],
     session: Session = Depends(get_session),
 ):
+    require_csrf_or_403(request, csrf_token)
     current_user = require_admin_user(request, session)
     if isinstance(current_user, RedirectResponse):
         return current_user
@@ -376,15 +595,32 @@ def admin_update_user_role(
     if target is None:
         raise HTTPException(status_code=404, detail="User not found")
 
+    old_role = target.role
     target.role = validate_role_or_400(role)
     target.updated_at = utcnow()
+    add_audit_log(
+        session,
+        request,
+        action="admin_role_change",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(target.id),
+        details={"old_role": old_role, "new_role": target.role, "username": target.username},
+    )
     session.add(target)
     session.commit()
     return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/disable")
-def admin_disable_user(user_id: UUID, request: Request, session: Session = Depends(get_session)):
+def admin_disable_user(
+    user_id: UUID,
+    request: Request,
+    csrf_token: Annotated[str, Form(...)],
+    session: Session = Depends(get_session),
+):
+    require_csrf_or_403(request, csrf_token)
     current_user = require_admin_user(request, session)
     if isinstance(current_user, RedirectResponse):
         return current_user
@@ -397,13 +633,29 @@ def admin_disable_user(user_id: UUID, request: Request, session: Session = Depen
 
     target.is_active = False
     target.updated_at = utcnow()
+    add_audit_log(
+        session,
+        request,
+        action="admin_disable_user",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(target.id),
+        details={"username": target.username},
+    )
     session.add(target)
     session.commit()
     return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/enable")
-def admin_enable_user(user_id: UUID, request: Request, session: Session = Depends(get_session)):
+def admin_enable_user(
+    user_id: UUID,
+    request: Request,
+    csrf_token: Annotated[str, Form(...)],
+    session: Session = Depends(get_session),
+):
+    require_csrf_or_403(request, csrf_token)
     current_user = require_admin_user(request, session)
     if isinstance(current_user, RedirectResponse):
         return current_user
@@ -414,6 +666,16 @@ def admin_enable_user(user_id: UUID, request: Request, session: Session = Depend
 
     target.is_active = True
     target.updated_at = utcnow()
+    add_audit_log(
+        session,
+        request,
+        action="admin_enable_user",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(target.id),
+        details={"username": target.username},
+    )
     session.add(target)
     session.commit()
     return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
