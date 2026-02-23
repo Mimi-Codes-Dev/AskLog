@@ -362,7 +362,7 @@ def index(
     page: Annotated[int, Query(ge=1)] = 1,
     session: Session = Depends(get_session),
 ):
-    page_size = 20
+    page_size = 10
     total_posts = session.exec(select(func.count()).select_from(Post)).one()
     offset = (page - 1) * page_size
 
