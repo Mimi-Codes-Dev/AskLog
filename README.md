@@ -111,6 +111,11 @@ Startup fails if required security env vars are missing.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).
 - All state-changing POST forms use CSRF protection (`/login`, `/new`, `/post/{id}/delete`, `/logout`, `/admin/*`).
 
+## Post display
+- Prompt and response are rendered as sanitized Markdown.
+- Fenced code blocks (```...```) are displayed as code sections.
+- Each post detail page provides `Copy Prompt` and `Copy Response` buttons to copy the full original text.
+
 ## Production security checklist
 - Store secrets only in platform secret/env settings (not in git).
 - Rotate `ASKLOG_SESSION_SECRET` and admin password before going live.

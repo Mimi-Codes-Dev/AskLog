@@ -233,9 +233,95 @@ select:focus {
   margin-top: var(--space-5);
 }
 
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
 .data-grid {
   display: grid;
   gap: var(--space-2);
+}
+
+.copy-btn {
+  min-width: 8.5rem;
+}
+
+.copy-btn--done {
+  border-color: #b7ebd0;
+  background: #ecfdf3;
+  color: var(--color-success);
+}
+
+.rendered-markdown {
+  font-family: var(--font-sans);
+  white-space: normal;
+  word-break: break-word;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-4);
+}
+
+.rendered-markdown > :first-child {
+  margin-top: 0;
+}
+
+.rendered-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.rendered-markdown pre {
+  margin: var(--space-3) 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+}
+
+.rendered-markdown pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.rendered-markdown code {
+  font-family: var(--font-mono);
+  background: #e8edf5;
+  border-radius: 0.35rem;
+  padding: 0.08rem 0.3rem;
+}
+
+.rendered-markdown blockquote {
+  margin: var(--space-3) 0;
+  border-left: 3px solid #93c5fd;
+  padding-left: var(--space-3);
+  color: #1f3b63;
+}
+
+.rendered-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-3) 0;
+}
+
+.rendered-markdown th,
+.rendered-markdown td {
+  border: 1px solid var(--color-border);
+  text-align: left;
+  padding: var(--space-2);
+}
+
+.copy-source {
+  display: none;
 }
 
 .hero {
@@ -297,5 +383,9 @@ select:focus {
 
   .step-grid {
     grid-template-columns: 1fr;
+  }
+
+  .section-head .btn {
+    width: auto;
   }
 }

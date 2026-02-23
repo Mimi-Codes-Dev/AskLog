@@ -2,10 +2,12 @@ import os
 from typing import Annotated
 from uuid import UUID
 
+import bleach
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markdown import markdown
 from sqlalchemy import desc
 from sqlmodel import Session, select
 
@@ -40,6 +42,38 @@ CSRF_COOKIE_NAME = os.getenv("ASKLOG_CSRF_COOKIE_NAME", "asklog_csrf")
 
 
 SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7
+MARKDOWN_ALLOWED_TAGS = [
+    "a",
+    "p",
+    "br",
+    "strong",
+    "em",
+    "ul",
+    "ol",
+    "li",
+    "blockquote",
+    "pre",
+    "code",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+]
+MARKDOWN_ALLOWED_ATTRIBUTES = {
+    "a": ["href", "title", "target", "rel"],
+    "code": ["class"],
+    "th": ["colspan", "rowspan"],
+    "td": ["colspan", "rowspan"],
+}
+MARKDOWN_ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
 
 
 def parse_bool_env(name: str, default: bool) -> bool:
@@ -105,6 +139,17 @@ def parse_csv_items(raw: str) -> list[str]:
     if not raw.strip():
         return []
     return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def render_markdown_safe(text: str) -> str:
+    rendered = markdown(text or "", extensions=["fenced_code", "tables", "nl2br"])
+    return bleach.clean(
+        rendered,
+        tags=MARKDOWN_ALLOWED_TAGS,
+        attributes=MARKDOWN_ALLOWED_ATTRIBUTES,
+        protocols=MARKDOWN_ALLOWED_PROTOCOLS,
+        strip=True,
+    )
 
 
 def get_client_ip(request: Request) -> str:
@@ -348,6 +393,10 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
         "post.html",
         {
             "post": post,
+            "prompt_html": render_markdown_safe(post.prompt),
+            "response_html": render_markdown_safe(post.response),
+            "prompt_raw": post.prompt,
+            "response_raw": post.response,
             "can_delete": can_delete_post(current_user, post),
         },
     )

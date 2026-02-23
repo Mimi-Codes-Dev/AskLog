@@ -9,3 +9,5 @@ itsdangerous
 bcrypt
 pytest
 httpx
+markdown
+bleach

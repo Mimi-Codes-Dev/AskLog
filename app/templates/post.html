@@ -18,12 +18,23 @@
   </section>
 
   <section class="page-section stack">
-    <h2>Prompt</h2>
-    <div class="mono">{{ post.prompt }}</div>
+    <div class="section-head">
+      <h2>Prompt</h2>
+      <button type="button" class="btn btn--secondary copy-btn" data-copy-source="prompt-raw">Copy Prompt</button>
+    </div>
+    <div class="rendered-markdown">{{ prompt_html | safe }}</div>
+    <textarea id="prompt-raw" class="copy-source" hidden>{{ prompt_raw }}</textarea>
   </section>
 
   <section class="page-section stack">
-    <h2>Response</h2>
-    <div class="mono">{{ post.response }}</div>
+    <div class="section-head">
+      <h2>Response</h2>
+      <button type="button" class="btn btn--secondary copy-btn" data-copy-source="response-raw">Copy Response</button>
+    </div>
+    <div class="rendered-markdown">{{ response_html | safe }}</div>
+    <textarea id="response-raw" class="copy-source" hidden>{{ response_raw }}</textarea>
   </section>
+{% endblock %}
+{% block page_scripts %}
+  <script src="/static/js/post_viewer.js"></script>
 {% endblock %}

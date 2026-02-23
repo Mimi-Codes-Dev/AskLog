@@ -379,3 +379,24 @@ def test_delete_confirm_requires_permission(client_ctx):
 
     response = client.get(f"/post/{post.id}/delete")
     assert response.status_code == 403
+
+
+def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(
+        title="md",
+        prompt="```python\nprint('hello')\n```",
+        response="<script>alert(1)</script>\n\n**ok**",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+
+    page = client.get(f"/post/{post.id}")
+    assert page.status_code == 200
+    assert "<pre><code" in page.text
+    assert "script>alert" not in page.text
+    assert 'data-copy-source="prompt-raw"' in page.text
+    assert 'data-copy-source="response-raw"' in page.text
+    assert 'id="prompt-raw"' in page.text
+    assert 'id="response-raw"' in page.text
