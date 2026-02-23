@@ -696,7 +696,7 @@ select:focus {
 .rendered-markdown pre {
   margin: 0;
   padding: var(--space-3);
-  border-radius: var(--radius-sm);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   background: #0f172a;
   color: #e2e8f0;
   max-width: 100%;
@@ -730,8 +730,9 @@ select:focus {
 
 .code-lang-badge {
   display: inline-block;
-  border: 1px solid #334155;
-  border-radius: 999px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   padding: 0.11rem 0.45rem;
   font-size: 0.74rem;
   color: #cbd5e1;
