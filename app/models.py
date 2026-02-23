@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from uuid import UUID, uuid4
+
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
+from sqlmodel import Field, SQLModel
+
+ROLE_OPTIONS = ["viewer", "expert", "admin"]
+ALLOWED_ROLES = set(ROLE_OPTIONS)
+
+STATUS_OPTIONS = [
+    "unverified",
+    "reviewed",
+    "expert_verified",
+    "rejected",
+    "stale",
+]
+ALLOWED_STATUSES = set(STATUS_OPTIONS)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class User(SQLModel, table=True):
+    __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("username", name="uq_users_username"),)
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    username: str = Field(
+        sa_column=Column(String, nullable=False, unique=True, index=True),
+    )
+    password_hash: str
+    role: str = Field(default="viewer", index=True)
+    is_active: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=text("true")),
+    )
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            index=True,
+            server_default=func.now(),
+        ),
+    )
+    updated_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+
+
+class Post(SQLModel, table=True):
+    __tablename__ = "posts"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    title: str
+    prompt: str
+    response: str
+    model: str | None = None
+    model_version: str | None = None
+    tags: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False),
+    )
+    status: str = Field(default="unverified", index=True)
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            index=True,
+            server_default=func.now(),
+        ),
+    )
+    updated_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+
+
+class Verification(SQLModel, table=True):
+    __tablename__ = "verifications"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    post_id: UUID = Field(
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("posts.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        )
+    )
+    reviewer_user_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("users.id", ondelete="SET NULL"),
+            nullable=True,
+            index=True,
+        ),
+    )
+    reviewer_name: str
+    checklist: dict[str, bool] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False),
+    )
+    note: str | None = None
+    new_status: str = Field(nullable=False, index=True)
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            index=True,
+            server_default=func.now(),
+        ),
+    )

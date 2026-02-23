@@ -1,0 +1,91 @@
+import os
+from typing import Generator
+
+from sqlalchemy import text
+from sqlmodel import Session, SQLModel, create_engine, select
+
+from app.models import ALLOWED_ROLES, User, utcnow
+from app.security import hash_password
+
+DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
+DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+
+engine = create_engine(DATABASE_URL, echo=False)
+
+
+def init_db() -> None:
+    SQLModel.metadata.create_all(engine)
+    apply_non_destructive_migrations()
+    bootstrap_admin()
+
+
+def apply_non_destructive_migrations() -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                ALTER TABLE verifications
+                ADD COLUMN IF NOT EXISTS reviewer_user_id UUID
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'fk_verifications_reviewer_user_id'
+                    ) THEN
+                        ALTER TABLE verifications
+                        ADD CONSTRAINT fk_verifications_reviewer_user_id
+                        FOREIGN KEY (reviewer_user_id)
+                        REFERENCES users(id)
+                        ON DELETE SET NULL;
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_verifications_reviewer_user_id
+                ON verifications(reviewer_user_id)
+                """
+            )
+        )
+
+
+def bootstrap_admin() -> None:
+    username = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_USERNAME", "admin").strip()
+    password = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_PASSWORD", "admin123")
+    if not username or not password:
+        return
+
+    with Session(engine) as session:
+        existing = session.exec(select(User).where(User.username == username)).first()
+        if existing:
+            return
+
+        role = "admin"
+        if role not in ALLOWED_ROLES:
+            role = "admin"
+
+        user = User(
+            username=username,
+            password_hash=hash_password(password),
+            role=role,
+            is_active=True,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+        session.add(user)
+        session.commit()
+
+
+def get_session() -> Generator[Session, None, None]:
+    with Session(engine) as session:
+        yield session

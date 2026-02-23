@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+sqlalchemy
+psycopg[binary]
+python-multipart
+jinja2
+itsdangerous
+bcrypt

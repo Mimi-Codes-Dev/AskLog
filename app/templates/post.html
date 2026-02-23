@@ -1,0 +1,66 @@
+{% extends "layout.html" %}
+{% block title %}{{ post.title }} - AskLog{% endblock %}
+{% block content %}
+  <h1>{{ post.title }}</h1>
+  <p>
+    <span class="status-badge status-{{ post.status }}">{{ post.status }}</span>
+  </p>
+  <p class="small">Created: {{ post.created_at }} | Updated: {{ post.updated_at }}</p>
+  <p><strong>Model:</strong> {{ post.model or "-" }}</p>
+  <p><strong>Model version:</strong> {{ post.model_version or "-" }}</p>
+  <p><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</p>
+
+  <h2>Prompt</h2>
+  <div class="mono">{{ post.prompt }}</div>
+
+  <h2>Response</h2>
+  <div class="mono">{{ post.response }}</div>
+
+  <h2>Verifications</h2>
+  {% if verifications %}
+    {% for v in verifications %}
+      <div class="card">
+        <div>
+          <strong>{{ v.reviewer_name }}</strong>
+          <span class="status-badge status-{{ v.new_status }}">{{ v.new_status }}</span>
+        </div>
+        <div class="small">At: {{ v.created_at }}</div>
+        <div><strong>Checklist keys:</strong>
+          {% if v.checklist %}
+            {{ v.checklist.keys() | list | join(", ") }}
+          {% else %}
+            -
+          {% endif %}
+        </div>
+        <div><strong>Note:</strong> {{ v.note or "-" }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p>No verifications yet.</p>
+  {% endif %}
+
+  <h2>Add Verification</h2>
+  {% if current_user and can_verify %}
+    <p class="small">Submitting as <strong>{{ current_user.username }}</strong> ({{ current_user.role }}).</p>
+    <form method="post" action="/post/{{ post.id }}/verify">
+      <label for="new_status">New status</label>
+      <select id="new_status" name="new_status" required>
+        {% for s in allowed_statuses %}
+          <option value="{{ s }}">{{ s }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="checklist_keys">Checklist keys (comma separated)</label>
+      <input id="checklist_keys" name="checklist_keys" placeholder="concept_ok,runnable,cites_sources,warns_risks" />
+
+      <label for="note">Note</label>
+      <textarea id="note" name="note"></textarea>
+
+      <button type="submit">Submit Verification</button>
+    </form>
+  {% elif current_user %}
+    <p class="small">You are signed in as {{ current_user.role }}. Only <code>expert</code> or <code>admin</code> can verify.</p>
+  {% else %}
+    <p class="small">Please <a href="/login">login</a> as <code>expert</code> or <code>admin</code> to add verification.</p>
+  {% endif %}
+{% endblock %}

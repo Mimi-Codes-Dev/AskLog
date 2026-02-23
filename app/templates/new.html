@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block title %}New AskLog Post{% endblock %}
+{% block content %}
+  <h1>New Post</h1>
+  {% if error %}
+    <p class="error">{{ error }}</p>
+  {% endif %}
+  <form method="post" action="/new">
+    <label for="title">Title</label>
+    <input id="title" name="title" required />
+
+    <label for="prompt">Prompt</label>
+    <textarea id="prompt" name="prompt" required></textarea>
+
+    <label for="response">Response</label>
+    <textarea id="response" name="response" required></textarea>
+
+    <label for="model">Model</label>
+    <input id="model" name="model" />
+
+    <label for="model_version">Model Version</label>
+    <input id="model_version" name="model_version" />
+
+    <label for="tags">Tags (comma separated)</label>
+    <input id="tags" name="tags" placeholder="llm,benchmark,safety" />
+
+    <button type="submit">Create Post</button>
+  </form>
+{% endblock %}
