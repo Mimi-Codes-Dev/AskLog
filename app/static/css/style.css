@@ -315,11 +315,11 @@ form {
   --color-bg: #0c1220;
   --color-surface: #121b2f;
   --color-surface-muted: #0f1729;
-  --color-text: #e6edf8;
-  --color-muted: #a5b4cd;
-  --color-border: #24324e;
+  --color-text: #edf3ff;
+  --color-muted: #b7c4da;
+  --color-border: #2d3d5f;
   --color-primary: #6ea8ff;
-  --color-primary-ink: #0a1220;
+  --color-primary-ink: #f5f9ff;
   --color-primary-soft: #1a2c4f;
   --color-danger: #ff9588;
   --color-danger-soft: #3a1f25;
@@ -337,6 +337,15 @@ form {
 
 [data-theme="dark"] .lead-inline {
   color: #b7c8e6;
+}
+
+[data-theme="dark"] .meta,
+[data-theme="dark"] .small {
+  color: #b7c4da;
+}
+
+[data-theme="dark"] label {
+  color: #d1def5;
 }
 
 [data-theme="dark"] .post-title-link {
@@ -357,7 +366,17 @@ form {
 
 [data-theme="dark"] input::placeholder,
 [data-theme="dark"] textarea::placeholder {
-  color: #7f91b2;
+  color: #97a8c7;
+}
+
+[data-theme="dark"] .btn--primary {
+  background: #6ea8ff;
+  color: #071022;
+}
+
+[data-theme="dark"] .btn--primary:hover {
+  background: #8dbbff;
+  color: #071022;
 }
 
 [data-theme="dark"] .btn--secondary {
@@ -380,9 +399,62 @@ form {
   background: #4a262f;
 }
 
+[data-theme="dark"] .hero {
+  background: linear-gradient(124deg, #16243f 0%, #111c33 68%, #0f1729 100%);
+  border-color: #314468;
+}
+
+[data-theme="dark"] .hero .page-title {
+  color: #ebf2ff;
+}
+
+[data-theme="dark"] .hero .lead {
+  color: #c7d6f0;
+}
+
+[data-theme="dark"] .hero .eyebrow {
+  color: #8dbbff;
+}
+
+[data-theme="dark"] .hero .btn--secondary {
+  background: #223357;
+  border-color: #38507f;
+}
+
+[data-theme="dark"] .rendered-markdown pre {
+  background: #0b1426;
+  color: #e9f1ff;
+  border: 1px solid #21314d;
+}
+
+[data-theme="dark"] .code-block {
+  background: #0b1426;
+  border-color: #2a3d60;
+}
+
+[data-theme="dark"] .code-toolbar {
+  background: #14203a;
+  border-bottom-color: #304a77;
+}
+
+[data-theme="dark"] .code-lang-badge {
+  border-color: #426196;
+  color: #d8e6ff;
+}
+
+[data-theme="dark"] .code-copy-btn {
+  background: #12203a;
+  border-color: #436297;
+  color: #dce9ff;
+}
+
+[data-theme="dark"] .code-copy-btn:hover {
+  background: #193058;
+}
+
 [data-theme="dark"] .rendered-markdown code {
-  background: #1a2941;
-  color: #d8e7ff;
+  background: #1d2f4d;
+  color: #deebff;
 }
 
 [data-theme="dark"] .rendered-markdown blockquote {
