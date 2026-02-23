@@ -439,8 +439,8 @@ form {
 }
 
 [data-theme="dark"] .code-lang-badge {
-  border-color: #314b79;
-  background: #102344;
+  border: 0;
+  background: transparent;
   color: #d6e5ff;
 }
 
