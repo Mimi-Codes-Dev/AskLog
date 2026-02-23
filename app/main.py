@@ -238,6 +238,14 @@ def require_admin_user(request: Request, session: Session) -> User | RedirectRes
     return current_user
 
 
+def can_delete_post(user: User | None, post: Post) -> bool:
+    if user is None:
+        return False
+    if user.role == "admin":
+        return True
+    return user.role == "writer" and post.author_user_id == user.id
+
+
 def render_admin_users_page(
     request: Request,
     session: Session,
@@ -332,6 +340,7 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
     post = session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
+    current_user = get_optional_user(request, session)
 
     return render_template(
         request,
@@ -339,8 +348,47 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
         "post.html",
         {
             "post": post,
+            "can_delete": can_delete_post(current_user, post),
         },
     )
+
+
+@app.post("/post/{post_id}/delete")
+def delete_post(
+    post_id: UUID,
+    request: Request,
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    require_csrf_or_403(request, csrf_token)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if not can_delete_post(current_user, post):
+        raise HTTPException(status_code=403, detail="not allowed to delete this post")
+
+    add_audit_log(
+        session,
+        request,
+        action="post_delete",
+        result="success",
+        actor_user=current_user,
+        target_type="post",
+        target_id=str(post.id),
+        details={
+            "post_title": post.title,
+            "post_author_user_id": str(post.author_user_id) if post.author_user_id else "",
+            "post_author_username": post.author_username or "",
+            "actor_role": current_user.role,
+        },
+    )
+    session.delete(post)
+    session.commit()
+    return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.get("/login")

@@ -93,6 +93,7 @@ Startup fails if required security env vars are missing.
 - `GET /new` create form (requires login)
 - `POST /new` create post (requires login + valid CSRF token, records author)
 - `GET /post/{id}` post detail
+- `POST /post/{id}/delete` delete post (requires login + valid CSRF token; writer own posts only, admin any post)
 - `GET /login` / `POST /login` (`POST` requires valid CSRF token)
 - `POST /logout` (requires valid CSRF token)
 - `POST /admin/users/create` (admin only + valid CSRF token)
@@ -103,10 +104,11 @@ Startup fails if required security env vars are missing.
 - Public registration is disabled.
 - Accounts are created by admin only at `/admin/users`.
 - Writing posts requires login. New posts store author user id + username snapshot.
+- Writers can delete only their own posts.
 - `writer` can browse and create posts after login.
-- `admin` can browse/create posts and manage users.
+- `admin` can browse/create posts, manage users, and delete any post.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).
-- All state-changing POST forms use CSRF protection (`/login`, `/new`, `/logout`, `/admin/*`).
+- All state-changing POST forms use CSRF protection (`/login`, `/new`, `/post/{id}/delete`, `/logout`, `/admin/*`).
 
 ## Production security checklist
 - Store secrets only in platform secret/env settings (not in git).

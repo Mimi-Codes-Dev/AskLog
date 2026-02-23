@@ -12,6 +12,12 @@
       <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
       <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>
     </div>
+    {% if can_delete %}
+      <form method="post" action="/post/{{ post.id }}/delete" onsubmit="return confirm('Delete this post?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button class="btn btn--danger" type="submit">Delete Post</button>
+      </form>
+    {% endif %}
   </section>
 
   <section class="page-section stack">

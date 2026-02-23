@@ -72,6 +72,10 @@ class FakeSession:
     def refresh(self, _obj):
         return None
 
+    def delete(self, obj):
+        if isinstance(obj, Post):
+            self.posts.pop(obj.id, None)
+
 
 def _extract_csrf_token(html: str) -> str:
     match = re.search(r'name="csrf_token" value="([^"]+)"', html)
@@ -195,3 +199,146 @@ def test_admin_state_changes_reject_missing_csrf(path, data, client_ctx):
     client, _, _, _ = client_ctx
     response = client.post(path, data=data)
     assert response.status_code == 403
+
+
+def test_delete_post_redirects_to_login_when_unauthenticated(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(
+        title="t",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    response = client.post(f"/post/{post.id}/delete", data={}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_writer_can_delete_own_post(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-own", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="mine",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/delete",
+        data={"csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert fake_session.get(Post, post.id) is None
+    assert any(log.action == "post_delete" for log in fake_session.audit_logs)
+
+
+def test_writer_cannot_delete_other_user_post(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-a", role="writer")
+    other = _make_user("writer-b", role="writer")
+    post = Post(
+        author_user_id=other.id,
+        author_username=other.username,
+        title="others",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(f"/post/{post.id}/delete", data={"csrf_token": csrf_token})
+    assert response.status_code == 403
+    assert fake_session.get(Post, post.id) is not None
+
+
+def test_admin_can_delete_any_post(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin1", role="admin")
+    post = Post(
+        author_user_id=uuid4(),
+        author_username="someone",
+        title="any",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/delete",
+        data={"csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    assert fake_session.get(Post, post.id) is None
+
+
+def test_delete_post_requires_csrf_when_authenticated(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-c", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="mine-2",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    client.get(f"/post/{post.id}")
+    response = client.post(f"/post/{post.id}/delete", data={})
+    assert response.status_code == 403
+    assert fake_session.get(Post, post.id) is not None
+
+
+def test_post_detail_shows_delete_button_only_when_allowed(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    owner = _make_user("owner", role="writer")
+    other = _make_user("other", role="writer")
+    admin = _make_user("boss", role="admin")
+    post = Post(
+        author_user_id=owner.id,
+        author_username=owner.username,
+        title="x",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: owner)
+    owner_page = client.get(f"/post/{post.id}")
+    assert f'action="/post/{post.id}/delete"' in owner_page.text
+
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: other)
+    other_page = client.get(f"/post/{post.id}")
+    assert f'action="/post/{post.id}/delete"' not in other_page.text
+
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+    admin_page = client.get(f"/post/{post.id}")
+    assert f'action="/post/{post.id}/delete"' in admin_page.text
