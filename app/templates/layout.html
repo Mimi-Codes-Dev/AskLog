@@ -4,6 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}AskLog{% endblock %}</title>
+    <script>
+      (() => {
+        try {
+          const stored = window.localStorage.getItem("asklog_theme");
+          const systemPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          const theme = stored === "dark" || stored === "light" ? stored : (systemPrefersDark ? "dark" : "light");
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (_err) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="/static/css/style.css" />
   </head>
   <body>
@@ -22,6 +34,15 @@
             </div>
           </div>
           <div class="nav-right">
+            <button
+              id="theme-toggle"
+              class="theme-toggle"
+              type="button"
+              aria-label="Switch to dark theme"
+              aria-pressed="false"
+            >
+              🌙
+            </button>
             {% if current_user %}
               <span class="small nav-user">Signed in as <strong>{{ current_user.username }}</strong> ({{ current_user.role }})</span>
               <form method="post" action="/logout">
@@ -39,6 +60,7 @@
       </main>
     </div>
     <script src="/static/js/time_localize.js"></script>
+    <script src="/static/js/theme_toggle.js"></script>
     {% block page_scripts %}{% endblock %}
   </body>
 </html>
