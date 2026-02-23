@@ -435,11 +435,13 @@ form {
 [data-theme="dark"] .code-toolbar {
   background: #14203a;
   border-bottom-color: #304a77;
+  padding-left: 0.72rem;
 }
 
 [data-theme="dark"] .code-lang-badge {
-  border-color: #426196;
-  color: #d8e6ff;
+  border-color: #314b79;
+  background: #102344;
+  color: #d6e5ff;
 }
 
 [data-theme="dark"] .code-copy-btn {
