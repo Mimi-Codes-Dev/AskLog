@@ -734,6 +734,7 @@ select:focus {
   border-radius: 0;
   background: transparent;
   padding: 0.11rem 0.45rem;
+  font-family: var(--font-mono);
   font-size: 0.74rem;
   color: #cbd5e1;
   text-transform: lowercase;
