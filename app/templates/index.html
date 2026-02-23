@@ -20,6 +20,21 @@
         </article>
       {% endfor %}
     </section>
+    {% if total_pages > 1 %}
+      <nav class="pagination" aria-label="Post list pagination">
+        <div class="pagination-actions">
+          {% if has_prev %}
+            <a class="btn btn--secondary" href="/?page={{ prev_page }}">Previous</a>
+          {% endif %}
+        </div>
+        <p class="pagination-info">Page {{ page }} of {{ total_pages }}</p>
+        <div class="pagination-actions pagination-actions--end">
+          {% if has_next %}
+            <a class="btn btn--secondary" href="/?page={{ next_page }}">Next</a>
+          {% endif %}
+        </div>
+      </nav>
+    {% endif %}
   {% else %}
     <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
   {% endif %}

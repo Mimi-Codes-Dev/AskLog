@@ -5,12 +5,12 @@ from typing import Annotated
 from uuid import UUID
 
 import bleach
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown import markdown
-from sqlalchemy import desc
+from sqlalchemy import desc, func
 from sqlmodel import Session, select
 
 from app.db import get_session, init_db
@@ -357,9 +357,35 @@ def render_admin_users_page(
 
 
 @app.get("/")
-def index(request: Request, session: Session = Depends(get_session)):
-    posts = session.exec(select(Post).order_by(desc(Post.created_at))).all()
-    return render_template(request, session, "index.html", {"posts": posts})
+def index(
+    request: Request,
+    page: Annotated[int, Query(ge=1)] = 1,
+    session: Session = Depends(get_session),
+):
+    page_size = 20
+    total_posts = session.exec(select(func.count()).select_from(Post)).one()
+    offset = (page - 1) * page_size
+
+    if total_posts and offset >= total_posts:
+        raise HTTPException(status_code=404, detail="page out of range")
+
+    posts = session.exec(select(Post).order_by(desc(Post.created_at)).offset(offset).limit(page_size)).all()
+    total_pages = (total_posts + page_size - 1) // page_size if total_posts else 0
+
+    return render_template(
+        request,
+        session,
+        "index.html",
+        {
+            "posts": posts,
+            "page": page,
+            "total_pages": total_pages,
+            "has_prev": page > 1,
+            "has_next": page < total_pages,
+            "prev_page": page - 1,
+            "next_page": page + 1,
+        },
+    )
 
 
 @app.get("/about")
