@@ -395,6 +395,7 @@ def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
     page = client.get(f"/post/{post.id}")
     assert page.status_code == 200
     assert "<pre><code" in page.text
+    assert "language-python" in page.text
     assert "script>alert" not in page.text
     assert 'data-copy-source="prompt-raw"' in page.text
     assert 'data-copy-source="response-raw"' in page.text

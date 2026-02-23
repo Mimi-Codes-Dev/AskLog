@@ -10,6 +10,16 @@ function fallbackCopyText(text) {
   document.body.removeChild(textarea);
 }
 
+function codeLanguageFromClassName(className) {
+  const names = (className || "").split(/\s+/).filter(Boolean);
+  for (const name of names) {
+    if (name.startsWith("language-") && name.length > "language-".length) {
+      return name.slice("language-".length);
+    }
+  }
+  return "text";
+}
+
 async function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
     await navigator.clipboard.writeText(text);
@@ -51,4 +61,49 @@ document.querySelectorAll(".copy-btn[data-copy-source]").forEach((button) => {
       }, 1200);
     }
   });
+});
+
+document.querySelectorAll(".rendered-markdown pre > code").forEach((codeEl) => {
+  const preEl = codeEl.parentElement;
+  if (!preEl || !preEl.parentElement) {
+    return;
+  }
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "code-block";
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "code-toolbar";
+
+  const lang = document.createElement("span");
+  lang.className = "code-lang-badge";
+  lang.textContent = codeLanguageFromClassName(codeEl.className);
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "code-copy-btn";
+  copyBtn.textContent = "⧉ Copy";
+  const copyBtnDefault = copyBtn.textContent;
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await copyText(codeEl.textContent || "");
+      copyBtn.textContent = "Copied";
+      copyBtn.classList.add("code-copy-btn--done");
+      window.setTimeout(() => {
+        copyBtn.textContent = copyBtnDefault;
+        copyBtn.classList.remove("code-copy-btn--done");
+      }, 1200);
+    } catch (_err) {
+      copyBtn.textContent = "Copy failed";
+      window.setTimeout(() => {
+        copyBtn.textContent = copyBtnDefault;
+      }, 1200);
+    }
+  });
+
+  toolbar.appendChild(lang);
+  toolbar.appendChild(copyBtn);
+  wrapper.appendChild(toolbar);
+  preEl.replaceWith(wrapper);
+  wrapper.appendChild(preEl);
 });
