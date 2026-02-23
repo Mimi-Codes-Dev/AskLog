@@ -8,6 +8,7 @@
   {% endif %}
   <section class="card">
     <form class="form" method="post" action="/new">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
         <label for="title">Title</label>
         <input id="title" name="title" required />

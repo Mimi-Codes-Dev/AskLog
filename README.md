@@ -38,7 +38,8 @@ This repo supports Vercel deployment using:
 - Framework preset: `Other` (Python runtime from `vercel.json`).
 
 ### 3) Configure environment variables in Vercel
-- `DATABASE_URL` = Neon connection string
+- `DATABASE_URL_UNPOOLED` (or `POSTGRES_URL_NON_POOLING`) = Neon direct connection string (preferred)
+- `DATABASE_URL` = Neon connection string fallback
 - `ASKLOG_SESSION_SECRET` = long random secret (>=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` = `asklog_session`
 - `ASKLOG_COOKIE_SECURE` = `true` (production HTTPS)
@@ -73,7 +74,8 @@ This repo supports Vercel deployment using:
 ## Environment variables
 Set these explicitly in your local `.env` and in deployment secrets.
 
-- `DATABASE_URL` (app connection string)
+- `DATABASE_URL_UNPOOLED` / `POSTGRES_URL_NON_POOLING` (preferred direct/unpooled URL on Vercel/Neon)
+- `DATABASE_URL` (fallback app connection string)
 - `ASKLOG_SESSION_SECRET` (required, >=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` (default `asklog_session`)
 - `ASKLOG_COOKIE_SECURE` (default `false`; set `true` in production)
@@ -89,9 +91,9 @@ Startup fails if required security env vars are missing.
 - `GET /` all posts (newest first)
 - `GET /about` onboarding and platform overview page
 - `GET /new` create form (requires login)
-- `POST /new` create post (requires login, records author)
+- `POST /new` create post (requires login + valid CSRF token, records author)
 - `GET /post/{id}` post detail
-- `GET /login` / `POST /login`
+- `GET /login` / `POST /login` (`POST` requires valid CSRF token)
 - `POST /logout` (requires valid CSRF token)
 - `POST /admin/users/create` (admin only + valid CSRF token)
 - `GET /admin/users` / `POST /admin/users/{id}/role` / enable-disable routes (admin only + valid CSRF token)
@@ -104,7 +106,7 @@ Startup fails if required security env vars are missing.
 - `writer` can browse and create posts after login.
 - `admin` can browse/create posts and manage users.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).
-- All sensitive POST forms use CSRF protection.
+- All state-changing POST forms use CSRF protection (`/login`, `/new`, `/logout`, `/admin/*`).
 
 ## Production security checklist
 - Store secrets only in platform secret/env settings (not in git).

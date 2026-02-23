@@ -1,0 +1,197 @@
+import re
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.models import AuditLog, Post, User, utcnow
+from app.rate_limit import LoginRateLimiter
+from app.security import hash_password
+
+
+class _ExecResult:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def first(self):
+        return self._rows[0] if self._rows else None
+
+    def all(self):
+        return list(self._rows)
+
+
+class FakeSession:
+    def __init__(self):
+        self.users_by_username = {}
+        self.users_by_id = {}
+        self.posts = {}
+        self.audit_logs = []
+        self.added = []
+        self.commits = 0
+
+    def _extract_username(self, statement):
+        where = getattr(statement, "whereclause", None)
+        if where is None:
+            return None
+        right = getattr(where, "right", None)
+        value = getattr(right, "value", None)
+        return value if isinstance(value, str) else None
+
+    def exec(self, statement):
+        text = str(statement)
+        if "FROM users" in text and "users.username" in text:
+            username = self._extract_username(statement)
+            user = self.users_by_username.get(username)
+            return _ExecResult([user] if user else [])
+        if "FROM users" in text:
+            return _ExecResult(list(self.users_by_id.values()))
+        if "FROM posts" in text:
+            return _ExecResult(list(self.posts.values()))
+        return _ExecResult([])
+
+    def get(self, model, key):
+        if model is User:
+            return self.users_by_id.get(key)
+        if model is Post:
+            return self.posts.get(key)
+        return None
+
+    def add(self, obj):
+        self.added.append(obj)
+        if isinstance(obj, User):
+            self.users_by_username[obj.username] = obj
+            self.users_by_id[obj.id] = obj
+        if isinstance(obj, Post):
+            self.posts[obj.id] = obj
+        if isinstance(obj, AuditLog):
+            self.audit_logs.append(obj)
+
+    def commit(self):
+        self.commits += 1
+
+    def refresh(self, _obj):
+        return None
+
+
+def _extract_csrf_token(html: str) -> str:
+    match = re.search(r'name="csrf_token" value="([^"]+)"', html)
+    assert match is not None, "csrf token field not found in response html"
+    return match.group(1)
+
+
+@pytest.fixture
+def client_ctx(monkeypatch):
+    from app import main as app_main
+
+    monkeypatch.setenv("ASKLOG_SESSION_SECRET", "a" * 32)
+    monkeypatch.setattr(app_main, "init_db", lambda: None)
+    monkeypatch.setattr(app_main, "LOGIN_RATE_LIMITER", LoginRateLimiter(10, 600))
+
+    fake_session = FakeSession()
+
+    def _override_session():
+        yield fake_session
+
+    app_main.app.dependency_overrides[app_main.get_session] = _override_session
+    client = TestClient(app_main.app)
+    yield client, fake_session, app_main, monkeypatch
+    client.close()
+    app_main.app.dependency_overrides.clear()
+
+
+def _make_user(username: str, role: str = "writer", password: str = "StrongPass1!") -> User:
+    return User(
+        username=username,
+        password_hash=hash_password(password),
+        role=role,
+        is_active=True,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+
+
+def test_login_rejects_missing_csrf_token(client_ctx):
+    client, _, _, _ = client_ctx
+    client.get("/login")
+    response = client.post("/login", data={"username": "alice", "password": "StrongPass1!"})
+    assert response.status_code == 403
+
+
+def test_login_accepts_valid_csrf_and_credentials(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    fake_session.add(_make_user("alice"))
+
+    form = client.get("/login")
+    csrf_token = _extract_csrf_token(form.text)
+    response = client.post(
+        "/login",
+        data={"username": "alice", "password": "StrongPass1!", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
+    set_cookie = response.headers.get("set-cookie", "")
+    assert "asklog_session=" in set_cookie
+
+
+def test_new_requires_login(client_ctx):
+    client, _, _, _ = client_ctx
+    response = client.get("/new", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_new_rejects_missing_csrf_token_when_authenticated(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    current_user = _make_user("writer1")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: current_user)
+
+    client.get("/new")
+    response = client.post(
+        "/new",
+        data={"title": "t1", "prompt": "p1", "response": "r1", "tags": ""},
+    )
+    assert response.status_code == 403
+
+
+def test_new_success_writes_author_fields(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    current_user = _make_user("writer2")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: current_user)
+
+    form = client.get("/new")
+    csrf_token = _extract_csrf_token(form.text)
+    response = client.post(
+        "/new",
+        data={
+            "title": "Title",
+            "prompt": "Prompt",
+            "response": "Response",
+            "tags": "a,b",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/post/")
+    created_posts = [obj for obj in fake_session.added if isinstance(obj, Post)]
+    assert created_posts
+    assert created_posts[-1].author_user_id == current_user.id
+    assert created_posts[-1].author_username == current_user.username
+
+
+@pytest.mark.parametrize(
+    "path,data",
+    [
+        ("/admin/users/create", {"username": "u1", "password": "StrongPass1!", "role": "writer"}),
+        (f"/admin/users/{uuid4()}/role", {"role": "admin"}),
+        (f"/admin/users/{uuid4()}/disable", {}),
+        (f"/admin/users/{uuid4()}/enable", {}),
+    ],
+)
+def test_admin_state_changes_reject_missing_csrf(path, data, client_ctx):
+    client, _, _, _ = client_ctx
+    response = client.post(path, data=data)
+    assert response.status_code == 403

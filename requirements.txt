@@ -7,3 +7,5 @@ python-multipart
 jinja2
 itsdangerous
 bcrypt
+pytest
+httpx

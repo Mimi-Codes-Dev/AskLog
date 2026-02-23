@@ -289,11 +289,13 @@ def create_post(
     title: Annotated[str, Form(...)],
     prompt: Annotated[str, Form(...)],
     response: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
     model: Annotated[str | None, Form()] = None,
     model_version: Annotated[str | None, Form()] = None,
     tags: Annotated[str, Form()] = "",
     session: Session = Depends(get_session),
 ):
+    require_csrf_or_403(request, csrf_token)
     current_user = get_optional_user(request, session)
     if current_user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -353,8 +355,10 @@ def login(
     request: Request,
     username: Annotated[str, Form(...)],
     password: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
+    require_csrf_or_403(request, csrf_token)
     clean_username = username.strip()
     rate_limit_key = login_rate_limit_key(request, clean_username)
 
@@ -416,7 +420,7 @@ def login(
 
 
 @app.post("/logout")
-def logout(request: Request, csrf_token: Annotated[str, Form(...)]):
+def logout(request: Request, csrf_token: Annotated[str | None, Form()] = None):
     require_csrf_or_403(request, csrf_token)
     response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
@@ -435,10 +439,10 @@ def admin_users(request: Request, session: Session = Depends(get_session)):
 @app.post("/admin/users/create")
 def admin_create_user(
     request: Request,
-    csrf_token: Annotated[str, Form(...)],
     username: Annotated[str, Form(...)],
     password: Annotated[str, Form(...)],
     role: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
     require_csrf_or_403(request, csrf_token)
@@ -506,8 +510,8 @@ def admin_create_user(
 def admin_update_user_role(
     user_id: UUID,
     request: Request,
-    csrf_token: Annotated[str, Form(...)],
     role: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
     require_csrf_or_403(request, csrf_token)
@@ -541,7 +545,7 @@ def admin_update_user_role(
 def admin_disable_user(
     user_id: UUID,
     request: Request,
-    csrf_token: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
     require_csrf_or_403(request, csrf_token)
@@ -576,7 +580,7 @@ def admin_disable_user(
 def admin_enable_user(
     user_id: UUID,
     request: Request,
-    csrf_token: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
     require_csrf_or_403(request, csrf_token)
