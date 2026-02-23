@@ -5,12 +5,12 @@
     <p class="eyebrow">Quick Start</p>
     <h1 class="page-title">What AskLog Does</h1>
     <p class="lead">
-      AskLog is a platform for publishing AI prompts and responses with verification records.
-      It does not generate answers itself. It stores and validates what humans submit.
+      AskLog is a platform for storing and browsing AI prompt/response articles written by signed-in users.
+      It does not generate answers itself.
     </p>
     <div class="button-row">
       <a class="btn btn--primary" href="/new">Create Post</a>
-      <a class="btn btn--secondary" href="/verified">Browse Verified</a>
+      <a class="btn btn--secondary" href="/">Browse Posts</a>
     </div>
   </section>
 
@@ -19,18 +19,18 @@
     <div class="step-grid">
       <article class="card">
         <p class="step-kicker">Step 1</p>
+        <h3>Sign in</h3>
+        <p class="meta">Log in with your account to create posts.</p>
+      </article>
+      <article class="card">
+        <p class="step-kicker">Step 2</p>
         <h3>Create a post</h3>
         <p class="meta">Add title, prompt, response, model details, and tags at <code>/new</code>.</p>
       </article>
       <article class="card">
-        <p class="step-kicker">Step 2</p>
-        <h3>Sign in</h3>
-        <p class="meta">Log in with your account so actions are tied to a real reviewer identity.</p>
-      </article>
-      <article class="card">
         <p class="step-kicker">Step 3</p>
-        <h3>Verify and update status</h3>
-        <p class="meta">Experts/Admins add verification records and move posts across statuses.</p>
+        <h3>Share and browse</h3>
+        <p class="meta">Open any post detail page to review the content and author information.</p>
       </article>
     </div>
   </section>
@@ -39,44 +39,13 @@
     <h2>Role Permissions</h2>
     <div class="step-grid">
       <article class="card">
-        <h3>viewer</h3>
-        <p class="meta">Can browse and create posts. Cannot submit verification.</p>
-      </article>
-      <article class="card">
-        <h3>expert</h3>
-        <p class="meta">Can submit verifications and update post status.</p>
+        <h3>writer</h3>
+        <p class="meta">Can browse and create posts after login.</p>
       </article>
       <article class="card">
         <h3>admin</h3>
-        <p class="meta">Can verify posts and manage user roles in <code>/admin/users</code>.</p>
+        <p class="meta">Can manage users at <code>/admin/users</code> in addition to normal posting.</p>
       </article>
     </div>
-  </section>
-
-  <section class="page-section stack">
-    <h2>Status Meanings</h2>
-    <div class="status-list card">
-      <p><span class="status-badge status-unverified">unverified</span> Pending review.</p>
-      <p><span class="status-badge status-reviewed">reviewed</span> Reviewed but not fully expert-verified.</p>
-      <p><span class="status-badge status-expert_verified">expert_verified</span> Verified by trusted reviewer.</p>
-      <p><span class="status-badge status-rejected">rejected</span> Marked incorrect or not acceptable.</p>
-      <p><span class="status-badge status-stale">stale</span> Needs re-validation due to drift or age.</p>
-    </div>
-  </section>
-
-  <section class="page-section stack">
-    <h2>FAQ</h2>
-    <article class="card faq-item">
-      <h3>Does AskLog generate AI answers?</h3>
-      <p class="meta">No. AskLog only stores and verifies prompts and responses submitted by users.</p>
-    </article>
-    <article class="card faq-item">
-      <h3>How do I get verification permission?</h3>
-      <p class="meta">An admin needs to change your role to <code>expert</code> or <code>admin</code>.</p>
-    </article>
-    <article class="card faq-item">
-      <h3>Why can’t I submit verification?</h3>
-      <p class="meta">You may be logged out, disabled, or still in the <code>viewer</code> role.</p>
-    </article>
   </section>
 {% endblock %}

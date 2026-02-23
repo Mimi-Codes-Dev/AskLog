@@ -142,42 +142,6 @@ a:hover {
   padding: var(--space-4);
 }
 
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  padding: 0.2rem 0.65rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  text-transform: lowercase;
-}
-
-.status-unverified {
-  background: #e2e8f0;
-  color: #1e293b;
-}
-
-.status-reviewed {
-  background: #dbeafe;
-  color: #1e3a8a;
-}
-
-.status-expert_verified {
-  background: #dcfce7;
-  color: #14532d;
-}
-
-.status-rejected {
-  background: #fee2e2;
-  color: #7f1d1d;
-}
-
-.status-stale {
-  background: #fef3c7;
-  color: #78350f;
-}
-
 form {
   margin: 0;
 }
@@ -306,14 +270,6 @@ select:focus {
   color: var(--color-info);
   font-weight: 700;
   font-size: 0.8rem;
-}
-
-.status-list p {
-  margin: 0 0 var(--space-3);
-}
-
-.status-list p:last-child {
-  margin-bottom: 0;
 }
 
 .faq-item h3 {

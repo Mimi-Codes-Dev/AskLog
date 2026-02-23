@@ -38,42 +38,8 @@ def init_db() -> None:
 
 def apply_non_destructive_migrations() -> None:
     with engine.begin() as conn:
-        conn.execute(
-            text(
-                """
-                ALTER TABLE verifications
-                ADD COLUMN IF NOT EXISTS reviewer_user_id UUID
-                """
-            )
-        )
-        conn.execute(
-            text(
-                """
-                DO $$
-                BEGIN
-                    IF NOT EXISTS (
-                        SELECT 1
-                        FROM pg_constraint
-                        WHERE conname = 'fk_verifications_reviewer_user_id'
-                    ) THEN
-                        ALTER TABLE verifications
-                        ADD CONSTRAINT fk_verifications_reviewer_user_id
-                        FOREIGN KEY (reviewer_user_id)
-                        REFERENCES users(id)
-                        ON DELETE SET NULL;
-                    END IF;
-                END $$;
-                """
-            )
-        )
-        conn.execute(
-            text(
-                """
-                CREATE INDEX IF NOT EXISTS ix_verifications_reviewer_user_id
-                ON verifications(reviewer_user_id)
-                """
-            )
-        )
+        conn.execute(text("DROP TABLE IF EXISTS verifications"))
+        conn.execute(text("ALTER TABLE posts DROP COLUMN IF EXISTS status"))
         conn.execute(
             text(
                 """
@@ -118,6 +84,7 @@ def apply_non_destructive_migrations() -> None:
                 """
             )
         )
+        conn.execute(text("UPDATE users SET role = 'writer' WHERE role IN ('viewer', 'expert')"))
         conn.execute(
             text(
                 """

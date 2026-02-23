@@ -12,13 +12,10 @@ from sqlmodel import Session, select
 from app.db import get_session, init_db
 from app.models import (
     ALLOWED_ROLES,
-    ALLOWED_STATUSES,
     ROLE_OPTIONS,
-    STATUS_OPTIONS,
     AuditLog,
     Post,
     User,
-    Verification,
     utcnow,
 )
 from app.rate_limit import LoginRateLimiter
@@ -38,7 +35,6 @@ app = FastAPI(title="AskLog")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
-VERIFY_ROLES = {"expert", "admin"}
 SESSION_COOKIE_NAME = os.getenv("ASKLOG_SESSION_COOKIE_NAME", "asklog_session")
 CSRF_COOKIE_NAME = os.getenv("ASKLOG_CSRF_COOKIE_NAME", "asklog_csrf")
 
@@ -99,12 +95,6 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
-def validate_status_or_400(candidate: str) -> str:
-    if candidate not in ALLOWED_STATUSES:
-        raise HTTPException(status_code=400, detail=f"Invalid status: {candidate}")
-    return candidate
-
-
 def validate_role_or_400(candidate: str) -> str:
     if candidate not in ALLOWED_ROLES:
         raise HTTPException(status_code=400, detail=f"Invalid role: {candidate}")
@@ -115,11 +105,6 @@ def parse_csv_items(raw: str) -> list[str]:
     if not raw.strip():
         return []
     return [item.strip() for item in raw.split(",") if item.strip()]
-
-
-def parse_checklist_keys(raw: str) -> dict[str, bool]:
-    keys = parse_csv_items(raw)
-    return {key: True for key in keys}
 
 
 def get_client_ip(request: Request) -> str:
@@ -285,14 +270,6 @@ def index(request: Request, session: Session = Depends(get_session)):
     return render_template(request, session, "index.html", {"posts": posts})
 
 
-@app.get("/verified")
-def verified(request: Request, session: Session = Depends(get_session)):
-    posts = session.exec(
-        select(Post).where(Post.status == "expert_verified").order_by(desc(Post.created_at))
-    ).all()
-    return render_template(request, session, "verified.html", {"posts": posts})
-
-
 @app.get("/about")
 def about(request: Request, session: Session = Depends(get_session)):
     return render_template(request, session, "about.html", {})
@@ -339,7 +316,6 @@ def create_post(
         model=(model.strip() or None) if model is not None else None,
         model_version=(model_version.strip() or None) if model_version is not None else None,
         tags=parse_csv_items(tags),
-        status="unverified",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -355,75 +331,14 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
 
-    current_user = get_optional_user(request, session)
-    can_verify = bool(current_user and current_user.role in VERIFY_ROLES)
-
-    verifications = session.exec(
-        select(Verification).where(Verification.post_id == post_id).order_by(desc(Verification.created_at))
-    ).all()
-
     return render_template(
         request,
         session,
         "post.html",
         {
             "post": post,
-            "verifications": verifications,
-            "allowed_statuses": STATUS_OPTIONS,
-            "can_verify": can_verify,
         },
     )
-
-
-@app.post("/post/{post_id}/verify")
-def create_verification(
-    post_id: UUID,
-    request: Request,
-    csrf_token: Annotated[str, Form(...)],
-    new_status: Annotated[str, Form(...)],
-    checklist_keys: Annotated[str, Form()] = "",
-    note: Annotated[str | None, Form()] = None,
-    session: Session = Depends(get_session),
-):
-    require_csrf_or_403(request, csrf_token)
-    current_user = get_optional_user(request, session)
-    if current_user is None:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    if current_user.role not in VERIFY_ROLES:
-        raise HTTPException(status_code=403, detail="expert or admin role is required")
-
-    status_value = validate_status_or_400(new_status)
-    post = session.get(Post, post_id)
-    if post is None:
-        raise HTTPException(status_code=404, detail="Post not found")
-
-    verification = Verification(
-        post_id=post.id,
-        reviewer_user_id=current_user.id,
-        reviewer_name=current_user.username,
-        checklist=parse_checklist_keys(checklist_keys),
-        note=(note.strip() or None) if note is not None else None,
-        new_status=status_value,
-        created_at=utcnow(),
-    )
-
-    old_status = post.status
-    post.status = status_value
-    post.updated_at = utcnow()
-    add_audit_log(
-        session,
-        request,
-        action="post_verify_submit",
-        result="success",
-        actor_user=current_user,
-        target_type="post",
-        target_id=str(post.id),
-        details={"old_status": old_status, "new_status": status_value},
-    )
-    session.add(verification)
-    session.add(post)
-    session.commit()
-    return RedirectResponse(url=f"/post/{post_id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.get("/login")

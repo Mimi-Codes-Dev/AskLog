@@ -1,6 +1,6 @@
 # AskLog
 
-Local prototype for storing human-posted AI prompts/responses with verification records.
+Local prototype for storing human-posted AI prompts/responses.
 
 ## Run (Docker Compose)
 1. Start services:
@@ -67,7 +67,7 @@ This repo supports Vercel deployment using:
 ## UI style structure
 - Styles are maintained in `app/static/css/style.css`.
 - Base template `app/templates/layout.html` loads `/static/css/style.css`.
-- Prefer reusable classes (`card`, `form`, `field`, `btn`, `status-badge`) over per-page inline CSS.
+- Prefer reusable classes (`card`, `form`, `field`, `btn`) over per-page inline CSS.
 - Keep visual tokens in `:root` (colors/spacing/radius/fonts) for easier theme updates.
 
 ## Environment variables
@@ -88,11 +88,9 @@ Startup fails if required security env vars are missing.
 ## MVP routes
 - `GET /` all posts (newest first)
 - `GET /about` onboarding and platform overview page
-- `GET /verified` only `expert_verified`
 - `GET /new` create form (requires login)
-- `POST /new` create post (`status=unverified`, requires login, records author)
-- `GET /post/{id}` post detail + verifications + verification form
-- `POST /post/{id}/verify` add verification + update post status (requires logged-in `expert` or `admin` + valid CSRF token)
+- `POST /new` create post (requires login, records author)
+- `GET /post/{id}` post detail
 - `GET /login` / `POST /login`
 - `POST /logout` (requires valid CSRF token)
 - `POST /admin/users/create` (admin only + valid CSRF token)
@@ -103,26 +101,10 @@ Startup fails if required security env vars are missing.
 - Public registration is disabled.
 - Accounts are created by admin only at `/admin/users`.
 - Writing posts requires login. New posts store author user id + username snapshot.
-- Only `expert` or `admin` can submit verification.
-- `viewer` can browse and create posts, but cannot verify.
+- `writer` can browse and create posts after login.
+- `admin` can browse/create posts and manage users.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).
 - All sensitive POST forms use CSRF protection.
-
-## Quick verify API example (with session cookie + CSRF token)
-```bash
-curl -c cookie.txt -X POST "http://127.0.0.1:8000/login" \
-  -F "username=<admin-username>" \
-  -F "password=<admin-password>"
-
-curl -b cookie.txt -c cookie.txt "http://127.0.0.1:8000/post/<POST_ID>" -o post.html
-CSRF_TOKEN=$(grep -o 'name="csrf_token" value="[^"]*"' post.html | head -n1 | sed 's/.*value="//;s/"$//')
-
-curl -b cookie.txt -X POST "http://127.0.0.1:8000/post/<POST_ID>/verify" \
-  -F "csrf_token=${CSRF_TOKEN}" \
-  -F "new_status=expert_verified" \
-  -F "checklist_keys=concept_ok,runnable" \
-  -F "note=Looks good"
-```
 
 ## Production security checklist
 - Store secrets only in platform secret/env settings (not in git).
