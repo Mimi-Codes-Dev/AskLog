@@ -120,6 +120,7 @@ Startup fails if required security env vars are missing.
   - Inline math: `$...$` or `\(...\)`
   - Block math: `$$...$$` or `\[...\]`
   - Formulas inside code blocks are not rendered as math.
+  - Markdown line breaks follow standard behavior (single newline is not converted to `<br>` automatically).
 - KaTeX assets are loaded from local static files under `app/static/vendor/katex/`.
 
 ## Production security checklist

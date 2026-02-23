@@ -404,3 +404,12 @@ def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
     assert "/static/vendor/katex/katex.min.css" in page.text
     assert "/static/vendor/katex/katex.min.js" in page.text
     assert "/static/vendor/katex/contrib/auto-render.min.js" in page.text
+
+
+def test_markdown_multiline_block_math_is_not_split_with_br(client_ctx):
+    _, _, app_main, _ = client_ctx
+    html = app_main.render_markdown_safe(
+        "$$\n\\mathrm{Var}(X)=\\mathbb{E}[X^2]-\\mathbb{E}[X]^2\n$$"
+    )
+    assert "<br" not in html
+    assert "$$" in html

@@ -142,7 +142,7 @@ def parse_csv_items(raw: str) -> list[str]:
 
 
 def render_markdown_safe(text: str) -> str:
-    rendered = markdown(text or "", extensions=["fenced_code", "tables", "nl2br"])
+    rendered = markdown(text or "", extensions=["fenced_code", "tables"])
     return bleach.clean(
         rendered,
         tags=MARKDOWN_ALLOWED_TAGS,
