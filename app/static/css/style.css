@@ -457,6 +457,12 @@ form {
   color: #deebff;
 }
 
+[data-theme="dark"] .rendered-markdown pre code {
+  background: transparent;
+  color: inherit;
+  display: block;
+}
+
 [data-theme="dark"] .rendered-markdown blockquote {
   border-left-color: #6f99e6;
   color: #bdd1f3;
