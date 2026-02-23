@@ -8,7 +8,24 @@ from app.models import ALLOWED_ROLES, User, utcnow
 from app.security import hash_password, validate_password_strength
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+
+
+def resolve_database_url() -> str:
+    # Prefer direct (unpooled) URL when provided by Neon/Vercel integration.
+    raw = (
+        os.getenv("DATABASE_URL_UNPOOLED")
+        or os.getenv("POSTGRES_URL_NON_POOLING")
+        or os.getenv("DATABASE_URL")
+        or DEFAULT_DATABASE_URL
+    )
+    if raw.startswith("postgresql://"):
+        return raw.replace("postgresql://", "postgresql+psycopg://", 1)
+    if raw.startswith("postgres://"):
+        return raw.replace("postgres://", "postgresql+psycopg://", 1)
+    return raw
+
+
+DATABASE_URL = resolve_database_url()
 
 engine = create_engine(DATABASE_URL, echo=False)
 
