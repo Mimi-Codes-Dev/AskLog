@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.models import ALLOWED_ROLES, User, utcnow
-from app.security import hash_password
+from app.security import hash_password, validate_password_strength
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
 DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
@@ -60,10 +60,13 @@ def apply_non_destructive_migrations() -> None:
 
 
 def bootstrap_admin() -> None:
-    username = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_USERNAME", "admin").strip()
-    password = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_PASSWORD", "admin123")
-    if not username or not password:
-        return
+    username = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_USERNAME", "").strip()
+    password = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_PASSWORD", "")
+    if not username:
+        raise RuntimeError("ASKLOG_BOOTSTRAP_ADMIN_USERNAME is required")
+    if not password:
+        raise RuntimeError("ASKLOG_BOOTSTRAP_ADMIN_PASSWORD is required")
+    validate_password_strength(password)
 
     with Session(engine) as session:
         existing = session.exec(select(User).where(User.username == username)).first()

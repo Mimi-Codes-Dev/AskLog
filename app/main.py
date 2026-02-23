@@ -20,7 +20,13 @@ from app.models import (
     Verification,
     utcnow,
 )
-from app.security import create_session_token, read_session_token, verify_password, hash_password
+from app.security import (
+    create_session_token,
+    hash_password,
+    read_session_token,
+    validate_password_strength,
+    verify_password,
+)
 
 app = FastAPI(title="AskLog")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -96,6 +102,36 @@ def render_template(
     current_user = get_optional_user(request, session)
     merged = {"request": request, "current_user": current_user, **context}
     return templates.TemplateResponse(template_name, merged, status_code=status_code)
+
+
+def require_admin_user(request: Request, session: Session) -> User | RedirectResponse:
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    if current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="admin role is required")
+    return current_user
+
+
+def render_admin_users_page(
+    request: Request,
+    session: Session,
+    current_user: User,
+    status_code: int = 200,
+    error: str | None = None,
+):
+    users = session.exec(select(User).order_by(User.created_at.desc())).all()
+    return templates.TemplateResponse(
+        "admin_users.html",
+        {
+            "request": request,
+            "current_user": current_user,
+            "users": users,
+            "role_options": ROLE_OPTIONS,
+            "error": error,
+        },
+        status_code=status_code,
+    )
 
 
 @app.get("/")
@@ -259,73 +295,70 @@ def logout():
     return response
 
 
-@app.get("/register")
-def register_form(request: Request, session: Session = Depends(get_session)):
-    return render_template(request, session, "register.html", {})
+@app.get("/admin/users")
+def admin_users(request: Request, session: Session = Depends(get_session)):
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
+    return render_admin_users_page(request, session, current_user)
 
 
-@app.post("/register")
-def register(
+@app.post("/admin/users/create")
+def admin_create_user(
     request: Request,
     username: Annotated[str, Form(...)],
     password: Annotated[str, Form(...)],
+    role: Annotated[str, Form(...)],
     session: Session = Depends(get_session),
 ):
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
+
     clean_username = username.strip()
     if not clean_username or not password:
-        return render_template(
+        return render_admin_users_page(
             request,
             session,
-            "register.html",
-            {"error": "username and password are required"},
+            current_user,
             status_code=400,
+            error="username and password are required",
+        )
+
+    try:
+        clean_role = validate_role_or_400(role)
+        validate_password_strength(password)
+    except (HTTPException, ValueError) as exc:
+        message = exc.detail if isinstance(exc, HTTPException) else str(exc)
+        return render_admin_users_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            error=message,
         )
 
     existing = session.exec(select(User).where(User.username == clean_username)).first()
     if existing:
-        return render_template(
+        return render_admin_users_page(
             request,
             session,
-            "register.html",
-            {"error": "username already exists"},
+            current_user,
             status_code=400,
+            error="username already exists",
         )
 
     user = User(
         username=clean_username,
         password_hash=hash_password(password),
-        role="viewer",
+        role=clean_role,
         is_active=True,
         created_at=utcnow(),
         updated_at=utcnow(),
     )
     session.add(user)
     session.commit()
-    session.refresh(user)
-
-    response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    set_login_cookie(response, user.id)
-    return response
-
-
-@app.get("/admin/users")
-def admin_users(request: Request, session: Session = Depends(get_session)):
-    current_user = get_optional_user(request, session)
-    if current_user is None:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    if current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="admin role is required")
-
-    users = session.exec(select(User).order_by(User.created_at.desc())).all()
-    return templates.TemplateResponse(
-        "admin_users.html",
-        {
-            "request": request,
-            "current_user": current_user,
-            "users": users,
-            "role_options": ROLE_OPTIONS,
-        },
-    )
+    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/role")
@@ -335,11 +368,9 @@ def admin_update_user_role(
     role: Annotated[str, Form(...)],
     session: Session = Depends(get_session),
 ):
-    current_user = get_optional_user(request, session)
-    if current_user is None:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    if current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="admin role is required")
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
 
     target = session.get(User, user_id)
     if target is None:
@@ -354,11 +385,9 @@ def admin_update_user_role(
 
 @app.post("/admin/users/{user_id}/disable")
 def admin_disable_user(user_id: UUID, request: Request, session: Session = Depends(get_session)):
-    current_user = get_optional_user(request, session)
-    if current_user is None:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    if current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="admin role is required")
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
 
     target = session.get(User, user_id)
     if target is None:
@@ -375,11 +404,9 @@ def admin_disable_user(user_id: UUID, request: Request, session: Session = Depen
 
 @app.post("/admin/users/{user_id}/enable")
 def admin_enable_user(user_id: UUID, request: Request, session: Session = Depends(get_session)):
-    current_user = get_optional_user(request, session)
-    if current_user is None:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    if current_user.role != "admin":
-        raise HTTPException(status_code=403, detail="admin role is required")
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
 
     target = session.get(User, user_id)
     if target is None:

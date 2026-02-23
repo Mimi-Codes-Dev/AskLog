@@ -16,8 +16,17 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
+def validate_password_strength(password: str) -> None:
+    if len(password) < 12:
+        raise ValueError("Password must be at least 12 characters long")
+
+
 def _session_serializer() -> URLSafeTimedSerializer:
-    secret = os.getenv("ASKLOG_SESSION_SECRET", "dev-session-secret-change-me")
+    secret = os.getenv("ASKLOG_SESSION_SECRET")
+    if not secret:
+        raise RuntimeError("ASKLOG_SESSION_SECRET is required")
+    if len(secret) < 32:
+        raise RuntimeError("ASKLOG_SESSION_SECRET must be at least 32 characters long")
     return URLSafeTimedSerializer(secret_key=secret, salt="asklog-session")
 
 

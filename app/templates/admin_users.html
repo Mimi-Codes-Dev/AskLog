@@ -2,6 +2,33 @@
 {% block title %}User Admin - AskLog{% endblock %}
 {% block content %}
   <h1 class="page-title">User Management</h1>
+  <article class="card stack">
+    <h2>Create User</h2>
+    {% if error %}
+      <p class="error">{{ error }}</p>
+    {% endif %}
+    <form class="form" method="post" action="/admin/users/create">
+      <div class="field">
+        <label for="new-username">Username</label>
+        <input id="new-username" name="username" required />
+      </div>
+      <div class="field">
+        <label for="new-password">Password</label>
+        <input id="new-password" name="password" type="password" required />
+        <p class="meta">Minimum 12 characters.</p>
+      </div>
+      <div class="field">
+        <label for="new-role">Role</label>
+        <select id="new-role" name="role">
+          {% for role in role_options %}
+            <option value="{{ role }}">{{ role }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn btn--primary" type="submit">Create User</button>
+    </form>
+  </article>
+
   {% if users %}
     <section class="stack">
       {% for u in users %}

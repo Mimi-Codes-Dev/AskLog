@@ -20,11 +20,11 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://asklog:asklog@db:5432/asklog
-      ASKLOG_SESSION_SECRET: dev-session-secret-change-me
-      ASKLOG_SESSION_COOKIE_NAME: asklog_session
-      ASKLOG_BOOTSTRAP_ADMIN_USERNAME: admin
-      ASKLOG_BOOTSTRAP_ADMIN_PASSWORD: admin123
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://asklog:asklog@db:5432/asklog}
+      ASKLOG_SESSION_SECRET: ${ASKLOG_SESSION_SECRET}
+      ASKLOG_SESSION_COOKIE_NAME: ${ASKLOG_SESSION_COOKIE_NAME:-asklog_session}
+      ASKLOG_BOOTSTRAP_ADMIN_USERNAME: ${ASKLOG_BOOTSTRAP_ADMIN_USERNAME}
+      ASKLOG_BOOTSTRAP_ADMIN_PASSWORD: ${ASKLOG_BOOTSTRAP_ADMIN_PASSWORD}
     ports:
       - "8000:8000"
     depends_on:

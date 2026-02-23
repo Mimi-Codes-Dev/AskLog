@@ -39,10 +39,10 @@ This repo supports Vercel deployment using:
 
 ### 3) Configure environment variables in Vercel
 - `DATABASE_URL` = Neon connection string
-- `ASKLOG_SESSION_SECRET` = long random secret
+- `ASKLOG_SESSION_SECRET` = long random secret (>=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` = `asklog_session`
 - `ASKLOG_BOOTSTRAP_ADMIN_USERNAME` = your admin username
-- `ASKLOG_BOOTSTRAP_ADMIN_PASSWORD` = strong admin password
+- `ASKLOG_BOOTSTRAP_ADMIN_PASSWORD` = strong admin password (>=12 chars)
 
 ### 4) Deploy
 - Trigger deployment from Vercel UI (or push to connected branch).
@@ -67,15 +67,15 @@ This repo supports Vercel deployment using:
 - Keep visual tokens in `:root` (colors/spacing/radius/fonts) for easier theme updates.
 
 ## Environment variables
-Defaults are set in `compose.yml` for local development.
+Set these explicitly in your local `.env` and in deployment secrets.
 
 - `DATABASE_URL` (app connection string)
-- `ASKLOG_SESSION_SECRET` (cookie signing secret)
+- `ASKLOG_SESSION_SECRET` (required, >=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` (default `asklog_session`)
-- `ASKLOG_BOOTSTRAP_ADMIN_USERNAME` (default `admin`)
-- `ASKLOG_BOOTSTRAP_ADMIN_PASSWORD` (default `admin123`)
+- `ASKLOG_BOOTSTRAP_ADMIN_USERNAME` (required)
+- `ASKLOG_BOOTSTRAP_ADMIN_PASSWORD` (required, >=12 chars)
 
-You can copy `.env.example` to `.env` and override values if needed.
+Startup fails if required security env vars are missing.
 
 ## MVP routes
 - `GET /` all posts (newest first)
@@ -87,23 +87,30 @@ You can copy `.env.example` to `.env` and override values if needed.
 - `POST /post/{id}/verify` add verification + update post status (requires logged-in `expert` or `admin`)
 - `GET /login` / `POST /login`
 - `POST /logout`
-- `GET /register` / `POST /register` (new users are `viewer`)
+- `POST /admin/users/create` (admin only)
 - `GET /admin/users` / `POST /admin/users/{id}/role` / enable-disable routes (admin only)
 
 ## Authentication and roles
 - Bootstrap admin account is created on startup if it does not exist (from env vars above).
-- Public registration is enabled; all new accounts are `viewer`.
+- Public registration is disabled.
+- Accounts are created by admin only at `/admin/users`.
 - Only `expert` or `admin` can submit verification.
 - `viewer` can browse and create posts, but cannot verify.
 
 ## Quick verify API example (with session cookie)
 ```bash
 curl -c cookie.txt -X POST "http://127.0.0.1:8000/login" \
-  -F "username=admin" \
-  -F "password=admin123"
+  -F "username=<admin-username>" \
+  -F "password=<admin-password>"
 
 curl -b cookie.txt -X POST "http://127.0.0.1:8000/post/<POST_ID>/verify" \
   -F "new_status=expert_verified" \
   -F "checklist_keys=concept_ok,runnable" \
   -F "note=Looks good"
 ```
+
+## Production security checklist
+- Store secrets only in platform secret/env settings (not in git).
+- Rotate `ASKLOG_SESSION_SECRET` and admin password before going live.
+- Keep `ASKLOG_SESSION_SECRET` at least 32 characters.
+- Use a strong admin password (at least 12 chars).
