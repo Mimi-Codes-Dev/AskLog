@@ -8,7 +8,7 @@
   {% if posts %}
     <section class="stack">
       {% for post in posts %}
-        <article class="card card--post">
+        <article class="card card--post card--clickable">
           <div class="card-head">
             <a class="post-title-link" href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
           </div>

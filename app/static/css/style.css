@@ -185,6 +185,10 @@ a:hover {
   transform: translateY(-1px);
 }
 
+.card--clickable {
+  position: relative;
+}
+
 .card-head {
   display: flex;
   justify-content: space-between;
@@ -198,8 +202,19 @@ a:hover {
   font-size: 1.05rem;
 }
 
+.post-title-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .post-title-link:hover {
   color: var(--color-primary);
+}
+
+.card--clickable:focus-within {
+  border-color: #9cb8e5;
+  box-shadow: 0 0 0 3px #d7e7ff;
 }
 
 .meta,
@@ -232,6 +247,37 @@ form {
 
 .form-card--narrow {
   max-width: 32rem;
+}
+
+.auth-page,
+.delete-page {
+  width: 100%;
+}
+
+.auth-shell,
+.delete-shell {
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+}
+
+.auth-head,
+.delete-head {
+  text-align: center;
+  justify-items: center;
+}
+
+.auth-shell .error,
+.delete-shell .error {
+  text-align: center;
+}
+
+.auth-shell .form-card--narrow {
+  width: 100%;
+  margin-inline: auto;
 }
 
 .field {
@@ -554,7 +600,13 @@ select:focus {
 }
 
 .delete-card {
+  width: 100%;
   max-width: 44rem;
+  margin-inline: auto;
+}
+
+.delete-shell .button-row--end {
+  justify-content: center;
 }
 
 .faq-item h3 {
