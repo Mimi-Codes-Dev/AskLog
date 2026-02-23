@@ -12,7 +12,11 @@
           <div class="card-head">
             <a class="post-title-link" href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
           </div>
-          <div class="meta">Created: {{ post.created_at }} | By: {{ post.author_username or "unknown" }}</div>
+          <div class="meta">
+            Created:
+            <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+            | By: {{ post.author_username or "unknown" }}
+          </div>
         </article>
       {% endfor %}
     </section>

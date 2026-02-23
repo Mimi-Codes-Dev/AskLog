@@ -41,7 +41,9 @@
             <strong>{{ u.username }}</strong>
             <span class="status-pill {{ 'status-pill--active' if u.is_active else 'status-pill--disabled' }}">{{ "active" if u.is_active else "disabled" }}</span>
           </div>
-          <p class="meta">role={{ u.role }} | created={{ u.created_at }}</p>
+          <p class="meta">
+            role={{ u.role }} | created=<time data-localize="datetime" datetime="{{ u.created_at.isoformat() }}">{{ u.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+          </p>
 
           <form class="form" method="post" action="/admin/users/{{ u.id }}/role">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

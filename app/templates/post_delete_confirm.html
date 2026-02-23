@@ -12,7 +12,10 @@
         <div class="data-grid">
           <div><strong>Title:</strong> {{ post.title }}</div>
           <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
-          <div><strong>Created:</strong> {{ post.created_at }}</div>
+          <div>
+            <strong>Created:</strong>
+            <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+          </div>
         </div>
         <div class="card-head button-row button-row--end">
           <a class="btn btn--secondary" href="/post/{{ post.id }}">Cancel</a>
