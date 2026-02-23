@@ -619,14 +619,22 @@ select:focus {
   border-radius: var(--radius-sm);
   background: #0f172a;
   color: #e2e8f0;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 .code-block {
   margin: var(--space-3) 0;
   border: 1px solid #1e293b;
   border-radius: var(--radius-sm);
-  overflow: hidden;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
   background: #0f172a;
 }
 
@@ -676,6 +684,12 @@ select:focus {
   background: #e8edf5;
   border-radius: 0.35rem;
   padding: 0.08rem 0.3rem;
+}
+
+.rendered-markdown :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .rendered-markdown blockquote {
@@ -838,6 +852,15 @@ select:focus {
   .card-head .btn,
   .pagination .btn {
     width: auto;
+  }
+
+  .rendered-markdown {
+    overflow-x: hidden;
+  }
+
+  .code-toolbar {
+    padding: 0.42rem 0.52rem;
+    gap: var(--space-1);
   }
 
   .search-form {
