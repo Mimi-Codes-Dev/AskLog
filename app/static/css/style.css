@@ -424,7 +424,7 @@ form {
 [data-theme="dark"] .rendered-markdown pre {
   background: #0b1426;
   color: #e9f1ff;
-  border: 1px solid #21314d;
+  border: 0;
 }
 
 [data-theme="dark"] .code-block {
