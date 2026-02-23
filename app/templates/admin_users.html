@@ -1,9 +1,12 @@
 {% extends "layout.html" %}
 {% block title %}User Admin - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">User Management</h1>
-  <article class="card stack">
-    <h2>Create User</h2>
+  <section class="page-head">
+    <h1 class="page-title">User Management</h1>
+    <p class="lead-inline">Create accounts, update role assignment, and control user access.</p>
+  </section>
+  <article class="card stack admin-create-card">
+    <h2 class="section-title">Create User</h2>
     {% if error %}
       <p class="error">{{ error }}</p>
     {% endif %}
@@ -31,12 +34,12 @@
   </article>
 
   {% if users %}
-    <section class="stack">
+    <section class="stack admin-user-list">
       {% for u in users %}
-        <article class="card stack">
+        <article class="card stack admin-user-card">
           <div class="card-head">
             <strong>{{ u.username }}</strong>
-            <span class="meta">{{ "active" if u.is_active else "disabled" }}</span>
+            <span class="status-pill {{ 'status-pill--active' if u.is_active else 'status-pill--disabled' }}">{{ "active" if u.is_active else "disabled" }}</span>
           </div>
           <p class="meta">role={{ u.role }} | created={{ u.created_at }}</p>
 
@@ -54,12 +57,12 @@
           </form>
 
           {% if u.is_active %}
-            <form method="post" action="/admin/users/{{ u.id }}/disable">
+            <form class="admin-action-form" method="post" action="/admin/users/{{ u.id }}/disable">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="btn btn--danger" type="submit">Disable</button>
             </form>
           {% else %}
-            <form method="post" action="/admin/users/{{ u.id }}/enable">
+            <form class="admin-action-form" method="post" action="/admin/users/{{ u.id }}/enable">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="btn btn--secondary" type="submit">Enable</button>
             </form>

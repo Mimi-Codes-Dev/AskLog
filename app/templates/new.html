@@ -1,12 +1,14 @@
 {% extends "layout.html" %}
 {% block title %}New AskLog Post{% endblock %}
 {% block content %}
-  <h1 class="page-title">New Post</h1>
-  <p class="meta">Creating as <strong>{{ creator_username or current_user.username }}</strong>.</p>
+  <section class="page-head">
+    <h1 class="page-title">New Post</h1>
+    <p class="meta">Creating as <strong>{{ creator_username or current_user.username }}</strong>.</p>
+  </section>
   {% if error %}
     <p class="error">{{ error }}</p>
   {% endif %}
-  <section class="card">
+  <section class="card form-card">
     <form class="form" method="post" action="/new">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">

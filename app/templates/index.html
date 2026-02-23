@@ -1,13 +1,16 @@
 {% extends "layout.html" %}
 {% block title %}AskLog - All Posts{% endblock %}
 {% block content %}
-  <h1 class="page-title">AskLog</h1>
+  <section class="page-head">
+    <h1 class="page-title">AskLog</h1>
+    <p class="lead-inline">A clean archive for AI prompt and response write-ups.</p>
+  </section>
   {% if posts %}
     <section class="stack">
       {% for post in posts %}
-        <article class="card">
+        <article class="card card--post">
           <div class="card-head">
-            <a href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
+            <a class="post-title-link" href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
           </div>
           <div class="meta">Created: {{ post.created_at }} | By: {{ post.author_username or "unknown" }}</div>
         </article>

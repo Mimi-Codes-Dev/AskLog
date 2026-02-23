@@ -1,11 +1,14 @@
 {% extends "layout.html" %}
 {% block title %}Login - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">Login</h1>
+  <section class="page-head page-head--compact">
+    <h1 class="page-title">Login</h1>
+    <p class="lead-inline">Sign in to create and manage AskLog posts.</p>
+  </section>
   {% if error %}
     <p class="error">{{ error }}</p>
   {% endif %}
-  <section class="card">
+  <section class="card form-card form-card--narrow">
     <form class="form" method="post" action="/login">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">

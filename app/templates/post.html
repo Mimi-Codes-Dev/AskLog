@@ -1,12 +1,15 @@
 {% extends "layout.html" %}
 {% block title %}{{ post.title }} - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">{{ post.title }}</h1>
-  <section class="card stack">
+  <section class="page-head">
+    <h1 class="page-title">{{ post.title }}</h1>
+  </section>
+
+  <section class="card stack post-summary-card">
     <div class="card-head">
       <span class="meta">Created: {{ post.created_at }} | Updated: {{ post.updated_at }}</span>
     </div>
-    <div class="data-grid">
+    <div class="data-grid post-meta-grid">
       <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
       <div><strong>Model:</strong> {{ post.model or "-" }}</div>
       <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
@@ -17,7 +20,7 @@
     {% endif %}
   </section>
 
-  <section class="page-section stack">
+  <section class="page-section stack content-section">
     <div class="section-head">
       <h2>Prompt</h2>
       <button type="button" class="btn btn--secondary copy-btn" data-copy-source="prompt-raw">Copy Prompt</button>
@@ -26,7 +29,7 @@
     <textarea id="prompt-raw" class="copy-source" hidden>{{ prompt_raw }}</textarea>
   </section>
 
-  <section class="page-section stack">
+  <section class="page-section stack content-section">
     <div class="section-head">
       <h2>Response</h2>
       <button type="button" class="btn btn--secondary copy-btn" data-copy-source="response-raw">Copy Response</button>

@@ -1,15 +1,18 @@
 {% extends "layout.html" %}
 {% block title %}Confirm Delete - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">Delete Post</h1>
-  <section class="card stack">
+  <section class="page-head page-head--compact">
+    <h1 class="page-title">Delete Post</h1>
+    <p class="lead-inline">This action cannot be undone.</p>
+  </section>
+  <section class="card stack delete-card">
     <p class="error">This action permanently deletes the post.</p>
     <div class="data-grid">
       <div><strong>Title:</strong> {{ post.title }}</div>
       <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
       <div><strong>Created:</strong> {{ post.created_at }}</div>
     </div>
-    <div class="card-head">
+    <div class="card-head button-row button-row--end">
       <a class="btn btn--secondary" href="/post/{{ post.id }}">Cancel</a>
       <form method="post" action="/post/{{ post.id }}/delete">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
