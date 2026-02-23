@@ -162,6 +162,14 @@ a:hover {
   max-width: 72ch;
 }
 
+.index-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
 .stack {
   display: grid;
   gap: var(--space-4);
@@ -256,6 +264,30 @@ form {
 
 .form-card--narrow {
   max-width: 32rem;
+}
+
+.search-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.search-form input[type="search"] {
+  min-width: 18rem;
+  width: clamp(18rem, 28vw, 24rem);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .auth-page,
@@ -697,6 +729,15 @@ select:focus {
   .card-head .btn,
   .pagination .btn {
     width: auto;
+  }
+
+  .search-form {
+    width: 100%;
+  }
+
+  .search-form input[type="search"] {
+    min-width: 0;
+    width: 100%;
   }
 
   .pagination {

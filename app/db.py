@@ -111,6 +111,23 @@ def apply_non_destructive_migrations() -> None:
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_target_id ON audit_logs(target_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_result ON audit_logs(result)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_created_at ON audit_logs(created_at)"))
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_posts_search_fts
+                ON posts
+                USING GIN (
+                    to_tsvector(
+                        'simple',
+                        coalesce(title, '') || ' ' ||
+                        coalesce(tags::text, '') || ' ' ||
+                        coalesce(prompt, '') || ' ' ||
+                        coalesce(response, '')
+                    )
+                )
+                """
+            )
+        )
 
 
 def bootstrap_admin() -> None:

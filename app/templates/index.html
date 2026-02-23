@@ -1,9 +1,25 @@
 {% extends "layout.html" %}
 {% block title %}AskLog - All Posts{% endblock %}
 {% block content %}
-  <section class="page-head">
-    <h1 class="page-title">AskLog</h1>
-    <p class="lead-inline">A clean archive for AI prompt and response write-ups.</p>
+  <section class="index-head">
+    <div class="page-head">
+      <h1 class="page-title">AskLog</h1>
+      <p class="lead-inline">A clean archive for AI prompt and response write-ups.</p>
+    </div>
+    <form class="search-form" method="get" action="/">
+      <label class="sr-only" for="search-input">Search posts</label>
+      <input
+        id="search-input"
+        name="q"
+        type="search"
+        placeholder="Search title, tags, prompt, response"
+        value="{{ q }}"
+      />
+      <button class="btn btn--primary" type="submit">Search</button>
+      {% if is_search %}
+        <a class="btn btn--secondary" href="/">Clear</a>
+      {% endif %}
+    </form>
   </section>
   {% if posts %}
     <section class="stack">
@@ -24,18 +40,22 @@
       <nav class="pagination" aria-label="Post list pagination">
         <div class="pagination-actions">
           {% if has_prev %}
-            <a class="btn btn--secondary" href="/?page={{ prev_page }}">Previous</a>
+            <a class="btn btn--secondary" href="{{ prev_url }}">Previous</a>
           {% endif %}
         </div>
         <p class="pagination-info">Page {{ page }} of {{ total_pages }}</p>
         <div class="pagination-actions pagination-actions--end">
           {% if has_next %}
-            <a class="btn btn--secondary" href="/?page={{ next_page }}">Next</a>
+            <a class="btn btn--secondary" href="{{ next_url }}">Next</a>
           {% endif %}
         </div>
       </nav>
     {% endif %}
   {% else %}
-    <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
+    {% if is_search %}
+      <p class="empty">No results for "<strong>{{ q }}</strong>". <a href="/">Clear search</a>.</p>
+    {% else %}
+      <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
+    {% endif %}
   {% endif %}
 {% endblock %}

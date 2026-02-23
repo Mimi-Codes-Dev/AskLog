@@ -2,6 +2,7 @@ import os
 import re
 from datetime import timezone
 from typing import Annotated
+from urllib.parse import urlencode
 from uuid import UUID
 
 import bleach
@@ -10,7 +11,7 @@ from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown import markdown
-from sqlalchemy import desc, func
+from sqlalchemy import String, cast, desc, func, or_
 from sqlmodel import Session, select
 
 from app.db import get_session, init_db
@@ -359,18 +360,62 @@ def render_admin_users_page(
 @app.get("/")
 def index(
     request: Request,
+    q: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     session: Session = Depends(get_session),
 ):
     page_size = 10
-    total_posts = session.exec(select(func.count()).select_from(Post)).one()
+    search_query = (q or "").strip()
+    search_vector = func.to_tsvector(
+        "simple",
+        func.concat(
+            func.coalesce(Post.title, ""),
+            " ",
+            func.coalesce(cast(Post.tags, String), ""),
+            " ",
+            func.coalesce(Post.prompt, ""),
+            " ",
+            func.coalesce(Post.response, ""),
+        ),
+    )
+
+    if search_query:
+        ts_query = func.websearch_to_tsquery("simple", search_query)
+        rank_expr = func.ts_rank(search_vector, ts_query)
+        like_query = f"%{search_query}%"
+        search_filter = or_(
+            search_vector.op("@@")(ts_query),
+            Post.title.ilike(like_query),
+            Post.prompt.ilike(like_query),
+            Post.response.ilike(like_query),
+            cast(Post.tags, String).ilike(like_query),
+        )
+        total_posts = session.exec(select(func.count()).select_from(Post).where(search_filter)).one()
+        posts_query = (
+            select(Post)
+            .where(search_filter)
+            .order_by(desc(rank_expr), desc(Post.created_at))
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    else:
+        total_posts = session.exec(select(func.count()).select_from(Post)).one()
+        posts_query = select(Post).order_by(desc(Post.created_at)).offset((page - 1) * page_size).limit(page_size)
+
     offset = (page - 1) * page_size
 
     if total_posts and offset >= total_posts:
         raise HTTPException(status_code=404, detail="page out of range")
 
-    posts = session.exec(select(Post).order_by(desc(Post.created_at)).offset(offset).limit(page_size)).all()
+    posts = session.exec(posts_query).all()
     total_pages = (total_posts + page_size - 1) // page_size if total_posts else 0
+    prev_params = {"page": page - 1}
+    next_params = {"page": page + 1}
+    if search_query:
+        prev_params["q"] = search_query
+        next_params["q"] = search_query
+    prev_url = f"/?{urlencode(prev_params)}" if page > 1 else None
+    next_url = f"/?{urlencode(next_params)}" if page < total_pages else None
 
     return render_template(
         request,
@@ -378,12 +423,17 @@ def index(
         "index.html",
         {
             "posts": posts,
+            "q": search_query,
+            "is_search": bool(search_query),
+            "total_posts": total_posts,
             "page": page,
             "total_pages": total_pages,
             "has_prev": page > 1,
             "has_next": page < total_pages,
             "prev_page": page - 1,
             "next_page": page + 1,
+            "prev_url": prev_url,
+            "next_url": next_url,
         },
     )
 
