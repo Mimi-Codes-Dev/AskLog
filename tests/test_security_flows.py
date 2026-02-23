@@ -413,3 +413,26 @@ def test_markdown_multiline_block_math_is_not_split_with_br(client_ctx):
     )
     assert "<br" not in html
     assert "$$" in html
+
+
+def test_markdown_parentheses_math_delimiters_are_preserved(client_ctx):
+    _, _, app_main, _ = client_ctx
+    html = app_main.render_markdown_safe(r"Inline math: \(a+b\)")
+    assert r"\(a+b\)" in html
+    assert "ASKLOG_MATH_TOKEN_" not in html
+
+
+def test_markdown_bracket_math_delimiters_are_preserved(client_ctx):
+    _, _, app_main, _ = client_ctx
+    html = app_main.render_markdown_safe("\\[\n\\int_0^1 x^2 dx\n\\]")
+    assert r"\[" in html
+    assert r"\]" in html
+    assert "ASKLOG_MATH_TOKEN_" not in html
+
+
+def test_markdown_preserve_math_does_not_touch_fenced_code(client_ctx):
+    _, _, app_main, _ = client_ctx
+    html = app_main.render_markdown_safe("```python\nprint(r'\\\\(x\\\\)')\n```")
+    assert "<pre><code" in html
+    assert r"\\(x\\)" in html
+    assert "ASKLOG_MATH_TOKEN_" not in html

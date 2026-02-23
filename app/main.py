@@ -1,4 +1,5 @@
 import os
+import re
 from typing import Annotated
 from uuid import UUID
 
@@ -74,6 +75,9 @@ MARKDOWN_ALLOWED_ATTRIBUTES = {
     "td": ["colspan", "rowspan"],
 }
 MARKDOWN_ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
+MATH_INLINE_PATTERN = re.compile(r"\\\((.+?)\\\)", re.DOTALL)
+MATH_BLOCK_PATTERN = re.compile(r"\\\[(.+?)\\\]", re.DOTALL)
+FENCED_CODE_BLOCK_PATTERN = re.compile(r"(```[\s\S]*?```)")
 
 
 def parse_bool_env(name: str, default: bool) -> bool:
@@ -141,15 +145,49 @@ def parse_csv_items(raw: str) -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def preserve_math_delimiters(text: str) -> tuple[str, dict[str, str]]:
+    token_map: dict[str, str] = {}
+    token_index = 0
+
+    def _replace_in_segment(segment: str) -> str:
+        nonlocal token_index
+
+        def _store(match: re.Match[str]) -> str:
+            nonlocal token_index
+            token = f"ASKLOG_MATH_TOKEN_{token_index}_END"
+            token_index += 1
+            token_map[token] = match.group(0)
+            return token
+
+        segment = MATH_BLOCK_PATTERN.sub(_store, segment)
+        segment = MATH_INLINE_PATTERN.sub(_store, segment)
+        return segment
+
+    parts = FENCED_CODE_BLOCK_PATTERN.split(text)
+    for idx, part in enumerate(parts):
+        if idx % 2 == 0:
+            parts[idx] = _replace_in_segment(part)
+    return "".join(parts), token_map
+
+
+def restore_math_delimiters(text: str, token_map: dict[str, str]) -> str:
+    restored = text
+    for token, original in token_map.items():
+        restored = restored.replace(token, original)
+    return restored
+
+
 def render_markdown_safe(text: str) -> str:
-    rendered = markdown(text or "", extensions=["fenced_code", "tables"])
-    return bleach.clean(
+    prepared, token_map = preserve_math_delimiters(text or "")
+    rendered = markdown(prepared, extensions=["fenced_code", "tables"])
+    cleaned = bleach.clean(
         rendered,
         tags=MARKDOWN_ALLOWED_TAGS,
         attributes=MARKDOWN_ALLOWED_ATTRIBUTES,
         protocols=MARKDOWN_ALLOWED_PROTOCOLS,
         strip=True,
     )
+    return restore_math_delimiters(cleaned, token_map)
 
 
 def get_client_ip(request: Request) -> str:
