@@ -401,3 +401,6 @@ def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
     assert 'data-copy-source="response-raw"' in page.text
     assert 'id="prompt-raw"' in page.text
     assert 'id="response-raw"' in page.text
+    assert "/static/vendor/katex/katex.min.css" in page.text
+    assert "/static/vendor/katex/katex.min.js" in page.text
+    assert "/static/vendor/katex/contrib/auto-render.min.js" in page.text

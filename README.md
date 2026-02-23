@@ -116,6 +116,11 @@ Startup fails if required security env vars are missing.
 - Fenced code blocks (```...```) are displayed as code sections.
 - Each post detail page provides `Copy Prompt` and `Copy Response` buttons to copy the full original text.
 - Each code block shows a language badge (for example `python`) and a dedicated copy button.
+- Math formulas are rendered with KaTeX on post detail pages.
+  - Inline math: `$...$` or `\(...\)`
+  - Block math: `$$...$$` or `\[...\]`
+  - Formulas inside code blocks are not rendered as math.
+- KaTeX assets are loaded from local static files under `app/static/vendor/katex/`.
 
 ## Production security checklist
 - Store secrets only in platform secret/env settings (not in git).

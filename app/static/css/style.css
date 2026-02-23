@@ -367,6 +367,12 @@ select:focus {
   display: none;
 }
 
+.rendered-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: var(--space-3) 0;
+}
+
 .hero {
   padding: var(--space-5);
   background:

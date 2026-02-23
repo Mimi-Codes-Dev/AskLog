@@ -63,6 +63,26 @@ document.querySelectorAll(".copy-btn[data-copy-source]").forEach((button) => {
   });
 });
 
+function renderMathInMarkdownBlocks() {
+  if (typeof window.renderMathInElement !== "function") {
+    return;
+  }
+  document.querySelectorAll(".rendered-markdown").forEach((container) => {
+    window.renderMathInElement(container, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "\\[", right: "\\]", display: true },
+        { left: "$", right: "$", display: false },
+        { left: "\\(", right: "\\)", display: false },
+      ],
+      throwOnError: false,
+      ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+    });
+  });
+}
+
+renderMathInMarkdownBlocks();
+
 document.querySelectorAll(".rendered-markdown pre > code").forEach((codeEl) => {
   const preEl = codeEl.parentElement;
   if (!preEl || !preEl.parentElement) {
