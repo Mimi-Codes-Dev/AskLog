@@ -1,18 +1,24 @@
 {% extends "layout.html" %}
 {% block title %}Register - AskLog{% endblock %}
 {% block content %}
-  <h1>Register</h1>
-  <p class="small">New accounts are created as <code>viewer</code>. Admin can promote to <code>expert</code> or <code>admin</code>.</p>
+  <h1 class="page-title">Register</h1>
+  <p class="meta">New accounts are created as <code>viewer</code>. Admin can promote to <code>expert</code> or <code>admin</code>.</p>
   {% if error %}
     <p class="error">{{ error }}</p>
   {% endif %}
-  <form method="post" action="/register">
-    <label for="username">Username</label>
-    <input id="username" name="username" required />
+  <section class="card">
+    <form class="form" method="post" action="/register">
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" required />
+      </div>
 
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" required />
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" required />
+      </div>
 
-    <button type="submit">Create Account</button>
-  </form>
+      <button class="btn btn--primary" type="submit">Create Account</button>
+    </form>
+  </section>
 {% endblock %}

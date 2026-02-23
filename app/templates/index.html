@@ -1,18 +1,20 @@
 {% extends "layout.html" %}
 {% block title %}AskLog - All Posts{% endblock %}
 {% block content %}
-  <h1>AskLog</h1>
+  <h1 class="page-title">AskLog</h1>
   {% if posts %}
-    {% for post in posts %}
-      <div class="card">
-        <div>
-          <a href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
-          <span class="status-badge status-{{ post.status }}">{{ post.status }}</span>
-        </div>
-        <div class="small">Created: {{ post.created_at }}</div>
-      </div>
-    {% endfor %}
+    <section class="stack">
+      {% for post in posts %}
+        <article class="card">
+          <div class="card-head">
+            <a href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
+            <span class="status-badge status-{{ post.status }}">{{ post.status }}</span>
+          </div>
+          <div class="meta">Created: {{ post.created_at }}</div>
+        </article>
+      {% endfor %}
+    </section>
   {% else %}
-    <p>No posts yet. <a href="/new">Create one</a>.</p>
+    <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
   {% endif %}
 {% endblock %}

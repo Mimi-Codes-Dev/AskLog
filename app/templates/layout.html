@@ -4,48 +4,33 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}AskLog{% endblock %}</title>
-    <style>
-      body { font-family: sans-serif; margin: 2rem auto; max-width: 960px; padding: 0 1rem; line-height: 1.45; }
-      nav { margin-bottom: 1.25rem; }
-      nav a { margin-right: 0.8rem; }
-      nav form { display: inline; margin-left: 0.6rem; }
-      .right { float: right; }
-      .status-badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
-      .status-unverified { background: #e2e8f0; color: #1e293b; }
-      .status-reviewed { background: #bfdbfe; color: #1e3a8a; }
-      .status-expert_verified { background: #bbf7d0; color: #14532d; }
-      .status-rejected { background: #fecaca; color: #7f1d1d; }
-      .status-stale { background: #fde68a; color: #78350f; }
-      .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 1rem; margin-bottom: 0.8rem; }
-      label { display: block; margin-top: 0.8rem; font-weight: 600; }
-      input, textarea, select { width: 100%; box-sizing: border-box; padding: 0.45rem; margin-top: 0.3rem; }
-      textarea { min-height: 140px; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: #f8fafc; padding: 0.8rem; border-radius: 6px; }
-      .small { color: #334155; font-size: 0.9rem; }
-      button { margin-top: 1rem; padding: 0.5rem 0.9rem; }
-      .error { color: #b91c1c; font-weight: 600; }
-    </style>
+    <link rel="stylesheet" href="/static/css/style.css" />
   </head>
   <body>
-    <nav>
-      <a href="/">Home</a>
-      <a href="/verified">Verified</a>
-      <a href="/new">New Post</a>
-      {% if current_user and current_user.role == "admin" %}
-        <a href="/admin/users">Users</a>
-      {% endif %}
-      <span class="right">
-        {% if current_user %}
-          <span class="small">Signed in as <strong>{{ current_user.username }}</strong> ({{ current_user.role }})</span>
-          <form method="post" action="/logout">
-            <button type="submit">Logout</button>
-          </form>
-        {% else %}
-          <a href="/login">Login</a>
-          <a href="/register">Register</a>
-        {% endif %}
-      </span>
-    </nav>
-    {% block content %}{% endblock %}
+    <div class="container">
+      <nav class="site-nav">
+        <div class="nav-left">
+          <a class="nav-link" href="/">Home</a>
+          <a class="nav-link" href="/about">About</a>
+          <a class="nav-link" href="/verified">Verified</a>
+          <a class="nav-link" href="/new">New Post</a>
+          {% if current_user and current_user.role == "admin" %}
+            <a class="nav-link" href="/admin/users">Users</a>
+          {% endif %}
+        </div>
+        <div class="nav-right">
+          {% if current_user %}
+            <span class="small">Signed in as <strong>{{ current_user.username }}</strong> ({{ current_user.role }})</span>
+            <form method="post" action="/logout">
+              <button class="btn btn--secondary" type="submit">Logout</button>
+            </form>
+          {% else %}
+            <a class="nav-link" href="/login">Login</a>
+            <a class="nav-link" href="/register">Register</a>
+          {% endif %}
+        </div>
+      </nav>
+      {% block content %}{% endblock %}
+    </div>
   </body>
 </html>

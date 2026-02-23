@@ -1,38 +1,42 @@
 {% extends "layout.html" %}
 {% block title %}User Admin - AskLog{% endblock %}
 {% block content %}
-  <h1>User Management</h1>
+  <h1 class="page-title">User Management</h1>
   {% if users %}
-    {% for u in users %}
-      <div class="card">
-        <p>
-          <strong>{{ u.username }}</strong>
-          <span class="small">({{ "active" if u.is_active else "disabled" }})</span>
-        </p>
-        <p class="small">role={{ u.role }} | created={{ u.created_at }}</p>
+    <section class="stack">
+      {% for u in users %}
+        <article class="card stack">
+          <div class="card-head">
+            <strong>{{ u.username }}</strong>
+            <span class="meta">{{ "active" if u.is_active else "disabled" }}</span>
+          </div>
+          <p class="meta">role={{ u.role }} | created={{ u.created_at }}</p>
 
-        <form method="post" action="/admin/users/{{ u.id }}/role">
-          <label for="role-{{ u.id }}">Role</label>
-          <select id="role-{{ u.id }}" name="role">
-            {% for role in role_options %}
-              <option value="{{ role }}" {% if role == u.role %}selected{% endif %}>{{ role }}</option>
-            {% endfor %}
-          </select>
-          <button type="submit">Update Role</button>
-        </form>
+          <form class="form" method="post" action="/admin/users/{{ u.id }}/role">
+            <div class="field">
+              <label for="role-{{ u.id }}">Role</label>
+              <select id="role-{{ u.id }}" name="role">
+                {% for role in role_options %}
+                  <option value="{{ role }}" {% if role == u.role %}selected{% endif %}>{{ role }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button class="btn btn--primary" type="submit">Update Role</button>
+          </form>
 
-        {% if u.is_active %}
-          <form method="post" action="/admin/users/{{ u.id }}/disable">
-            <button type="submit">Disable</button>
-          </form>
-        {% else %}
-          <form method="post" action="/admin/users/{{ u.id }}/enable">
-            <button type="submit">Enable</button>
-          </form>
-        {% endif %}
-      </div>
-    {% endfor %}
+          {% if u.is_active %}
+            <form method="post" action="/admin/users/{{ u.id }}/disable">
+              <button class="btn btn--danger" type="submit">Disable</button>
+            </form>
+          {% else %}
+            <form method="post" action="/admin/users/{{ u.id }}/enable">
+              <button class="btn btn--secondary" type="submit">Enable</button>
+            </form>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </section>
   {% else %}
-    <p>No users found.</p>
+    <p class="empty">No users found.</p>
   {% endif %}
 {% endblock %}

@@ -23,6 +23,12 @@ This stack is compatible with Podman Compose.
   podman-compose up -d --build
   ```
 
+## UI style structure
+- Styles are maintained in `app/static/css/style.css`.
+- Base template `app/templates/layout.html` loads `/static/css/style.css`.
+- Prefer reusable classes (`card`, `form`, `field`, `btn`, `status-badge`) over per-page inline CSS.
+- Keep visual tokens in `:root` (colors/spacing/radius/fonts) for easier theme updates.
+
 ## Environment variables
 Defaults are set in `compose.yml` for local development.
 
@@ -36,6 +42,7 @@ You can copy `.env.example` to `.env` and override values if needed.
 
 ## MVP routes
 - `GET /` all posts (newest first)
+- `GET /about` onboarding and platform overview page
 - `GET /verified` only `expert_verified`
 - `GET /new` create form
 - `POST /new` create post (`status=unverified`)

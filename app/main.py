@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, status
+from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import desc
@@ -22,6 +23,7 @@ from app.models import (
 from app.security import create_session_token, read_session_token, verify_password, hash_password
 
 app = FastAPI(title="AskLog")
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
 
 VERIFY_ROLES = {"expert", "admin"}
@@ -108,6 +110,11 @@ def verified(request: Request, session: Session = Depends(get_session)):
         select(Post).where(Post.status == "expert_verified").order_by(desc(Post.created_at))
     ).all()
     return render_template(request, session, "verified.html", {"posts": posts})
+
+
+@app.get("/about")
+def about(request: Request, session: Session = Depends(get_session)):
+    return render_template(request, session, "about.html", {})
 
 
 @app.get("/new")
