@@ -4,7 +4,7 @@ from typing import Generator
 from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.models import ALLOWED_ROLES, Post, PostPromptResponseBlock, User, utcnow
+from app.models import ALLOWED_ROLES, PostPromptResponseBlock, User, utcnow
 from app.security import hash_password, validate_password_strength
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
@@ -33,7 +33,8 @@ engine = create_engine(DATABASE_URL, echo=False)
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     apply_non_destructive_migrations()
-    backfill_post_prompt_response_blocks()
+    backfill_post_prompt_response_blocks_from_legacy_columns()
+    apply_destructive_post_content_cleanup()
     bootstrap_admin()
 
 
@@ -112,23 +113,7 @@ def apply_non_destructive_migrations() -> None:
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_target_id ON audit_logs(target_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_result ON audit_logs(result)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_created_at ON audit_logs(created_at)"))
-        conn.execute(
-            text(
-                """
-                CREATE INDEX IF NOT EXISTS ix_posts_search_fts
-                ON posts
-                USING GIN (
-                    to_tsvector(
-                        'simple',
-                        coalesce(title, '') || ' ' ||
-                        coalesce(tags::text, '') || ' ' ||
-                        coalesce(prompt, '') || ' ' ||
-                        coalesce(response, '')
-                    )
-                )
-                """
-            )
-        )
+        conn.execute(text("DROP INDEX IF EXISTS ix_posts_search_fts"))
         conn.execute(
             text(
                 """
@@ -150,6 +135,20 @@ def apply_non_destructive_migrations() -> None:
                 """
                 CREATE INDEX IF NOT EXISTS ix_post_prompt_response_blocks_post_id_position
                 ON post_prompt_response_blocks(post_id, position)
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_post_prompt_response_blocks_search_fts
+                ON post_prompt_response_blocks
+                USING GIN (
+                    to_tsvector(
+                        'simple',
+                        coalesce(prompt, '') || ' ' || coalesce(response, '')
+                    )
+                )
                 """
             )
         )
@@ -405,27 +404,61 @@ def apply_non_destructive_migrations() -> None:
         )
 
 
-def backfill_post_prompt_response_blocks() -> None:
+def backfill_post_prompt_response_blocks_from_legacy_columns() -> None:
     with Session(engine) as session:
-        posts = session.exec(select(Post).order_by(Post.created_at.asc())).all()
-        all_blocks = session.exec(
-            select(PostPromptResponseBlock).order_by(
-                PostPromptResponseBlock.post_id.asc(),
-                PostPromptResponseBlock.position.asc(),
+        prompt_col_exists_row = session.exec(
+            text(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_name = 'posts' AND column_name = 'prompt'
+                )
+                """
+            )
+        ).first()
+        response_col_exists_row = session.exec(
+            text(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_name = 'posts' AND column_name = 'response'
+                )
+                """
+            )
+        ).first()
+        prompt_col_exists = bool(prompt_col_exists_row and prompt_col_exists_row[0])
+        response_col_exists = bool(response_col_exists_row and response_col_exists_row[0])
+        if not prompt_col_exists or not response_col_exists:
+            return
+
+        rows = session.exec(
+            text(
+                """
+                SELECT p.id, p.prompt, p.response
+                FROM posts p
+                WHERE NOT EXISTS (
+                    SELECT 1
+                    FROM post_prompt_response_blocks b
+                    WHERE b.post_id = p.id
+                )
+                ORDER BY p.created_at ASC
+                """
             )
         ).all()
-        has_block_post_ids = {block.post_id for block in all_blocks}
 
         changed = False
-        for post in posts:
-            if post.id in has_block_post_ids:
-                continue
+        for row in rows:
+            post_id = row[0]
+            prompt_value = (row[1] or "").strip()
+            response_value = (row[2] or "").strip()
             session.add(
                 PostPromptResponseBlock(
-                    post_id=post.id,
+                    post_id=post_id,
                     position=1,
-                    prompt=post.prompt.strip() or post.prompt or "(empty prompt)",
-                    response=post.response.strip() or post.response or "(empty response)",
+                    prompt=prompt_value or "(empty prompt)",
+                    response=response_value or "(empty response)",
                     created_at=utcnow(),
                     updated_at=utcnow(),
                 )
@@ -434,6 +467,13 @@ def backfill_post_prompt_response_blocks() -> None:
 
         if changed:
             session.commit()
+
+
+def apply_destructive_post_content_cleanup() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX IF EXISTS ix_posts_search_fts"))
+        conn.execute(text("ALTER TABLE posts DROP COLUMN IF EXISTS prompt"))
+        conn.execute(text("ALTER TABLE posts DROP COLUMN IF EXISTS response"))
 
 
 def bootstrap_admin() -> None:

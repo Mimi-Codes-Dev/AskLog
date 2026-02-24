@@ -45,6 +45,7 @@ class FakeSession:
         self.audit_logs = []
         self.added = []
         self.commits = 0
+        self.exec_statements = []
 
     def _extract_username(self, statement):
         where = getattr(statement, "whereclause", None)
@@ -56,6 +57,7 @@ class FakeSession:
 
     def exec(self, statement):
         text = str(statement)
+        self.exec_statements.append(text)
         if "FROM users" in text and "users.username" in text:
             username = self._extract_username(statement)
             user = self.users_by_username.get(username)
@@ -111,6 +113,16 @@ class FakeSession:
             self.users_by_id[obj.id] = obj
         if isinstance(obj, Post):
             self.posts[obj.id] = obj
+            has_block = any(block.post_id == obj.id for block in self.post_prompt_response_blocks.values())
+            if not has_block:
+                self.post_prompt_response_blocks[uuid4()] = PostPromptResponseBlock(
+                    post_id=obj.id,
+                    position=1,
+                    prompt="p",
+                    response="r",
+                    created_at=utcnow(),
+                    updated_at=utcnow(),
+                )
         if isinstance(obj, PostComment):
             self.comments[obj.id] = obj
         if isinstance(obj, PostPromptResponseBlock):
@@ -281,8 +293,6 @@ def test_new_supports_multiple_prompt_response_pairs(client_ctx):
     created_posts = [obj for obj in fake_session.added if isinstance(obj, Post)]
     assert created_posts
     created_post = created_posts[-1]
-    assert created_post.prompt == "Prompt A"
-    assert created_post.response == "Response A"
     blocks = [
         obj
         for obj in fake_session.added
@@ -361,6 +371,28 @@ def test_admin_dashboard_shows_entry_links(client_ctx):
     assert 'href="/admin/audit"' in page.text
 
 
+def test_search_sql_includes_block_rank_expression(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(title="search-rank-target", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="needle token",
+            response="response content",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+
+    page = client.get("/?q=needle")
+    assert page.status_code == 200
+    combined_sql = "\n".join(fake_session.exec_statements).lower()
+    assert "post_prompt_response_blocks" in combined_sql
+    assert "sum(ts_rank" in combined_sql
+
+
 def test_admin_audit_page_renders_logs_and_supports_filters(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     admin = _make_user("admin-audit", role="admin")
@@ -414,8 +446,6 @@ def test_delete_post_redirects_to_login_when_unauthenticated(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(
         title="t",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -432,8 +462,6 @@ def test_writer_can_delete_own_post(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="mine",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -461,8 +489,6 @@ def test_writer_cannot_delete_other_user_post(client_ctx):
         author_user_id=other.id,
         author_username=other.username,
         title="others",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -484,8 +510,6 @@ def test_admin_can_delete_any_post(client_ctx):
         author_user_id=uuid4(),
         author_username="someone",
         title="any",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -511,8 +535,6 @@ def test_delete_post_requires_csrf_when_authenticated(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="mine-2",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -534,8 +556,6 @@ def test_post_detail_shows_edit_and_delete_buttons_only_when_allowed(client_ctx)
         author_user_id=owner.id,
         author_username=owner.username,
         title="x",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -561,8 +581,6 @@ def test_edit_post_redirects_to_login_when_unauthenticated(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(
         title="edit-target",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -581,8 +599,6 @@ def test_writer_cannot_edit_other_user_post(client_ctx):
         author_user_id=other.id,
         author_username=other.username,
         title="locked-edit",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -606,8 +622,6 @@ def test_admin_can_edit_any_post(client_ctx):
         author_user_id=uuid4(),
         author_username="someone",
         title="old-title",
-        prompt="old-prompt",
-        response="old-response",
         model="gpt-4",
         model_version="v1",
         tags=["old"],
@@ -636,11 +650,16 @@ def test_admin_can_edit_any_post(client_ctx):
     assert response.status_code == 303
     assert response.headers["location"] == f"/post/{post.id}"
     assert post.title == "new-title"
-    assert post.prompt == "new-prompt"
-    assert post.response == "new-response"
     assert post.model == "gpt-5"
     assert post.model_version == "v2"
     assert post.tags == ["a", "b"]
+    blocks = sorted(
+        [block for block in fake_session.post_prompt_response_blocks.values() if block.post_id == post.id],
+        key=lambda block: block.position,
+    )
+    assert len(blocks) == 1
+    assert blocks[0].prompt == "new-prompt"
+    assert blocks[0].response == "new-response"
     assert any(log.action == "post_edit" for log in fake_session.audit_logs)
 
 
@@ -651,8 +670,6 @@ def test_edit_post_rewrites_prompt_response_blocks(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="old-title",
-        prompt="old-prompt",
-        response="old-response",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -683,8 +700,6 @@ def test_edit_post_rewrites_prompt_response_blocks(client_ctx):
     )
 
     assert response.status_code == 303
-    assert post.prompt == "new-prompt-1"
-    assert post.response == "new-response-1"
     blocks = sorted(
         [block for block in fake_session.post_prompt_response_blocks.values() if block.post_id == post.id],
         key=lambda block: block.position,
@@ -701,8 +716,6 @@ def test_edit_post_requires_csrf_when_authenticated(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="mine-edit",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -724,8 +737,6 @@ def test_edit_post_rejects_missing_required_fields(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="keep-title",
-        prompt="keep-prompt",
-        response="keep-response",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -749,8 +760,6 @@ def test_edit_post_rejects_zero_prompt_response_pairs(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="keep-title",
-        prompt="keep-prompt",
-        response="keep-response",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -774,8 +783,6 @@ def test_post_edit_audit_contains_changed_fields(client_ctx):
         author_user_id=writer.id,
         author_username=writer.username,
         title="before-title",
-        prompt="before-prompt",
-        response="before-response",
         model="m1",
         model_version="v1",
         tags=["one"],
@@ -814,8 +821,6 @@ def test_delete_confirm_redirects_to_login_when_unauthenticated(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(
         title="t2",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -834,8 +839,6 @@ def test_delete_confirm_requires_permission(client_ctx):
         author_user_id=other.id,
         author_username=other.username,
         title="locked",
-        prompt="p",
-        response="r",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -850,12 +853,20 @@ def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(
         title="md",
-        prompt="```python\nprint('hello')\n```",
-        response="<script>alert(1)</script>\n\n**ok**",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
     fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="```python\nprint('hello')\n```",
+            response="<script>alert(1)</script>\n\n**ok**",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
 
     page = client.get(f"/post/{post.id}")
     assert page.status_code == 200
@@ -875,8 +886,6 @@ def test_post_detail_renders_multiple_prompt_response_blocks(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(
         title="multi",
-        prompt="legacy-prompt",
-        response="legacy-response",
         created_at=utcnow(),
         updated_at=utcnow(),
     )
@@ -912,7 +921,7 @@ def test_post_detail_renders_multiple_prompt_response_blocks(client_ctx):
 
 def test_comment_create_redirects_to_login_when_unauthenticated(client_ctx):
     client, fake_session, _, _ = client_ctx
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
 
     response = client.post(f"/post/{post.id}/comments", data={"content": "hello"}, follow_redirects=False)
@@ -923,7 +932,7 @@ def test_comment_create_redirects_to_login_when_unauthenticated(client_ctx):
 def test_comment_create_requires_csrf_when_authenticated(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     writer = _make_user("commenter")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
 
@@ -935,7 +944,7 @@ def test_comment_create_requires_csrf_when_authenticated(client_ctx):
 def test_comment_create_and_delete_flow_writes_audit_logs(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     writer = _make_user("comment-owner")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
 
@@ -974,7 +983,7 @@ def test_comment_delete_requires_owner_or_admin(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     owner = _make_user("owner-comment")
     other = _make_user("other-comment")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     comment = PostComment(
         post_id=post.id,
@@ -1013,7 +1022,7 @@ def test_comment_reply_supports_one_level_and_rejects_nested_reply(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     author = _make_user("comment-root")
     replier = _make_user("comment-replier")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     root_comment = PostComment(
         post_id=post.id,
@@ -1051,7 +1060,7 @@ def test_comment_reply_supports_one_level_and_rejects_nested_reply(client_ctx):
 def test_comment_vote_switch_and_clear(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     voter = _make_user("comment-voter")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     comment = PostComment(
         post_id=post.id,
@@ -1106,7 +1115,7 @@ def test_comment_sort_hot_orders_by_score(client_ctx):
     owner = _make_user("comment-order-owner")
     voter_a = _make_user("comment-order-a")
     voter_b = _make_user("comment-order-b")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     c1 = PostComment(
         post_id=post.id,
@@ -1165,7 +1174,7 @@ def test_comment_sort_hot_orders_by_score(client_ctx):
 def test_comment_sort_newest_orders_top_level_by_created_at_desc(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     owner = _make_user("newest-order-owner")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     first = PostComment(
         post_id=post.id,
@@ -1198,7 +1207,7 @@ def test_comment_sort_newest_orders_top_level_by_created_at_desc(client_ctx):
 def test_comment_sort_oldest_orders_top_level_by_created_at_asc(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     owner = _make_user("oldest-order-owner")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     first = PostComment(
         post_id=post.id,
@@ -1232,7 +1241,7 @@ def test_comment_sort_invalid_query_falls_back_to_hot(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     owner = _make_user("fallback-order-owner")
     voter = _make_user("fallback-order-voter")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     c1 = PostComment(
         post_id=post.id,
@@ -1274,7 +1283,7 @@ def test_comment_sort_invalid_query_falls_back_to_hot(client_ctx):
 def test_comment_create_applies_cooldown(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     writer = _make_user("cooldown-user")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
 
@@ -1299,7 +1308,7 @@ def test_comment_create_applies_cooldown(client_ctx):
 def test_comment_sort_parameter_is_preserved_after_comment_vote(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     voter = _make_user("sort-keeper")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     comment = PostComment(
         post_id=post.id,
@@ -1326,7 +1335,7 @@ def test_comment_sort_parameter_is_preserved_after_comment_vote(client_ctx):
 
 def test_vote_requires_login_and_csrf(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
 
     unauth = client.post(f"/post/{post.id}/vote", data={"vote": "up"}, follow_redirects=False)
@@ -1343,7 +1352,7 @@ def test_vote_requires_login_and_csrf(client_ctx):
 def test_vote_switch_and_clear_updates_counts_and_audit(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     voter = _make_user("voter-2")
-    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: voter)
 

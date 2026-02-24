@@ -452,10 +452,6 @@ def set_post_prompt_response_blocks(
             )
         )
 
-    # Keep legacy columns in sync during compatibility window.
-    post.prompt = blocks[0]["prompt"]
-    post.response = blocks[0]["response"]
-
 
 def get_post_votes(session: Session, post_id: UUID) -> list[PostVote]:
     all_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
@@ -495,16 +491,7 @@ def render_post_detail_page(
     comments = get_post_comments(session, post.id)
     blocks = get_post_prompt_response_blocks(session, post.id)
     if not blocks:
-        blocks = [
-            PostPromptResponseBlock(
-                post_id=post.id,
-                position=1,
-                prompt=post.prompt,
-                response=post.response,
-                created_at=post.created_at,
-                updated_at=post.updated_at,
-            )
-        ]
+        raise HTTPException(status_code=500, detail="Post content blocks are missing")
     clean_comment_sort = normalize_comment_sort(comment_sort)
 
     comment_ids = {comment.id for comment in comments}
@@ -772,29 +759,57 @@ def index(
             func.coalesce(Post.title, ""),
             " ",
             func.coalesce(cast(Post.tags, String), ""),
-            " ",
-            func.coalesce(Post.prompt, ""),
-            " ",
-            func.coalesce(Post.response, ""),
         ),
     )
 
     if search_query:
         ts_query = func.websearch_to_tsquery("simple", search_query)
         rank_expr = func.ts_rank(search_vector, ts_query)
+        block_rank_expr = (
+            select(
+                func.coalesce(
+                    func.sum(
+                        func.ts_rank(
+                            func.to_tsvector(
+                                "simple",
+                                func.concat(
+                                    func.coalesce(PostPromptResponseBlock.prompt, ""),
+                                    " ",
+                                    func.coalesce(PostPromptResponseBlock.response, ""),
+                                ),
+                            ),
+                            ts_query,
+                        )
+                    ),
+                    0.0,
+                )
+            )
+            .where(PostPromptResponseBlock.post_id == Post.id)
+            .scalar_subquery()
+        )
+        combined_rank_expr = rank_expr + block_rank_expr
         like_query = f"%{search_query}%"
+        block_match_subquery = (
+            select(PostPromptResponseBlock.post_id)
+            .where(
+                or_(
+                    PostPromptResponseBlock.prompt.ilike(like_query),
+                    PostPromptResponseBlock.response.ilike(like_query),
+                )
+            )
+            .distinct()
+        )
         search_filter = or_(
             search_vector.op("@@")(ts_query),
             Post.title.ilike(like_query),
-            Post.prompt.ilike(like_query),
-            Post.response.ilike(like_query),
             cast(Post.tags, String).ilike(like_query),
+            Post.id.in_(block_match_subquery),
         )
         total_posts = session.exec(select(func.count()).select_from(Post).where(search_filter)).one()
         posts_query = (
             select(Post)
             .where(search_filter)
-            .order_by(desc(rank_expr), desc(Post.created_at))
+            .order_by(desc(combined_rank_expr), desc(Post.created_at))
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -909,8 +924,6 @@ def create_post(
         author_user_id=current_user.id,
         author_username=current_user.username,
         title=clean_title,
-        prompt=blocks[0]["prompt"],
-        response=blocks[0]["response"],
         model=clean_model,
         model_version=clean_model_version,
         tags=clean_tags,
@@ -1318,9 +1331,9 @@ def edit_post_form(post_id: UUID, request: Request, session: Session = Depends(g
     if not can_edit_post(current_user, post):
         raise HTTPException(status_code=403, detail="not allowed to edit this post")
     blocks = get_post_prompt_response_blocks(session, post.id)
-    form_blocks = [{"prompt": block.prompt, "response": block.response} for block in blocks] or [
-        {"prompt": post.prompt, "response": post.response}
-    ]
+    if not blocks:
+        raise HTTPException(status_code=500, detail="Post content blocks are missing")
+    form_blocks = [{"prompt": block.prompt, "response": block.response} for block in blocks]
 
     return render_template(
         request,

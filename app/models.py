@@ -75,8 +75,6 @@ class Post(SQLModel, table=True):
     )
     author_username: str | None = Field(default=None)
     title: str
-    prompt: str
-    response: str
     model: str | None = None
     model_version: str | None = None
     tags: list[str] = Field(
