@@ -147,7 +147,7 @@
             </div>
             <div class="rendered-markdown">{{ item.content_html | safe }}</div>
             <div class="comment-vote-stats meta">
-              Score {{ item.vote_score }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
+              Votes {{ item.vote_score }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
             </div>
             <div class="comment-actions">
               {% if current_user and not item.comment.is_deleted %}
@@ -234,7 +234,7 @@
                     </div>
                     <div class="rendered-markdown">{{ reply.content_html | safe }}</div>
                     <div class="comment-vote-stats meta">
-                      Score {{ reply.vote_score }} (↑{{ reply.vote_up_count }} / ↓{{ reply.vote_down_count }})
+                      Votes {{ reply.vote_score }} (↑{{ reply.vote_up_count }} / ↓{{ reply.vote_down_count }})
                     </div>
                     <div class="comment-actions">
                       {% if current_user and not reply.comment.is_deleted %}
