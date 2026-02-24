@@ -418,15 +418,22 @@ def build_post_detail_redirect_url(post_id: UUID, anchor: str, comment_sort: str
 
 
 def get_post_comments(session: Session, post_id: UUID) -> list[PostComment]:
-    all_comments = session.exec(select(PostComment).order_by(PostComment.created_at.asc())).all()
-    return [comment for comment in all_comments if comment.post_id == post_id]
+    comments = session.exec(
+        select(PostComment)
+        .where(PostComment.post_id == post_id)
+        .order_by(PostComment.created_at.asc())
+    ).all()
+    # Keep an in-process guard so test doubles that do not evaluate WHERE still behave correctly.
+    return [comment for comment in comments if comment.post_id == post_id]
 
 
 def get_post_prompt_response_blocks(session: Session, post_id: UUID) -> list[PostPromptResponseBlock]:
-    all_blocks = session.exec(
-        select(PostPromptResponseBlock).order_by(PostPromptResponseBlock.position.asc())
+    blocks = session.exec(
+        select(PostPromptResponseBlock)
+        .where(PostPromptResponseBlock.post_id == post_id)
+        .order_by(PostPromptResponseBlock.position.asc())
     ).all()
-    return [block for block in all_blocks if block.post_id == post_id]
+    return [block for block in blocks if block.post_id == post_id]
 
 
 def set_post_prompt_response_blocks(
@@ -454,15 +461,23 @@ def set_post_prompt_response_blocks(
 
 
 def get_post_votes(session: Session, post_id: UUID) -> list[PostVote]:
-    all_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
-    return [vote for vote in all_votes if vote.post_id == post_id]
+    votes = session.exec(
+        select(PostVote)
+        .where(PostVote.post_id == post_id)
+        .order_by(PostVote.created_at.asc())
+    ).all()
+    return [vote for vote in votes if vote.post_id == post_id]
 
 
 def get_comment_votes(session: Session, comment_ids: set[UUID]) -> list[CommentVote]:
     if not comment_ids:
         return []
-    all_votes = session.exec(select(CommentVote).order_by(CommentVote.created_at.asc())).all()
-    return [vote for vote in all_votes if vote.comment_id in comment_ids]
+    votes = session.exec(
+        select(CommentVote)
+        .where(CommentVote.comment_id.in_(comment_ids))
+        .order_by(CommentVote.created_at.asc())
+    ).all()
+    return [vote for vote in votes if vote.comment_id in comment_ids]
 
 
 def get_comment_cooldown(
@@ -471,8 +486,12 @@ def get_comment_cooldown(
     user_id: UUID,
     post_id: UUID,
 ) -> CommentCooldown | None:
-    all_cooldowns = session.exec(select(CommentCooldown).order_by(CommentCooldown.last_commented_at.desc())).all()
-    for cooldown in all_cooldowns:
+    cooldowns = session.exec(
+        select(CommentCooldown)
+        .where(CommentCooldown.user_id == user_id, CommentCooldown.post_id == post_id)
+        .order_by(CommentCooldown.last_commented_at.desc())
+    ).all()
+    for cooldown in cooldowns:
         if cooldown.user_id == user_id and cooldown.post_id == post_id:
             return cooldown
     return None

@@ -30,6 +30,9 @@ class _ExecResult:
     def all(self):
         return list(self._rows)
 
+    def one(self):
+        return self._rows[0] if self._rows else None
+
 
 class FakeSession:
     def __init__(self):
@@ -57,7 +60,10 @@ class FakeSession:
 
     def exec(self, statement):
         text = str(statement)
+        text_lower = text.lower()
         self.exec_statements.append(text)
+        if "count(" in text_lower and "from posts" in text_lower:
+            return _ExecResult([len(self.posts)])
         if "FROM users" in text and "users.username" in text:
             username = self._extract_username(statement)
             user = self.users_by_username.get(username)
@@ -115,7 +121,7 @@ class FakeSession:
             self.posts[obj.id] = obj
             has_block = any(block.post_id == obj.id for block in self.post_prompt_response_blocks.values())
             if not has_block:
-                self.post_prompt_response_blocks[uuid4()] = PostPromptResponseBlock(
+                default_block = PostPromptResponseBlock(
                     post_id=obj.id,
                     position=1,
                     prompt="p",
@@ -123,6 +129,7 @@ class FakeSession:
                     created_at=utcnow(),
                     updated_at=utcnow(),
                 )
+                self.post_prompt_response_blocks[default_block.id] = default_block
         if isinstance(obj, PostComment):
             self.comments[obj.id] = obj
         if isinstance(obj, PostPromptResponseBlock):
@@ -391,6 +398,33 @@ def test_search_sql_includes_block_rank_expression(client_ctx):
     combined_sql = "\n".join(fake_session.exec_statements).lower()
     assert "post_prompt_response_blocks" in combined_sql
     assert "sum(ts_rank" in combined_sql
+
+
+def test_post_detail_queries_use_post_scoped_filters(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(title="query-shape", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="p",
+            response="r",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+
+    page = client.get(f"/post/{post.id}")
+    assert page.status_code == 200
+
+    combined_sql = "\n".join(fake_session.exec_statements).lower()
+    assert "from post_prompt_response_blocks" in combined_sql
+    assert "where post_prompt_response_blocks.post_id" in combined_sql
+    assert "from post_comments" in combined_sql
+    assert "where post_comments.post_id" in combined_sql
+    assert "from post_votes" in combined_sql
+    assert "where post_votes.post_id" in combined_sql
 
 
 def test_admin_audit_page_renders_logs_and_supports_filters(client_ctx):

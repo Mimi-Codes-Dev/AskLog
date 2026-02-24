@@ -111,6 +111,7 @@ Startup fails if required security env vars are missing.
 
 ## Authentication and roles
 - Bootstrap admin account is created on startup if it does not exist (from env vars above).
+- Startup migrations are non-destructive for post content columns; any legacy column cleanup should be run as a one-time manual migration step.
 - Public registration is disabled.
 - Accounts are created by admin only in `/admin/users`.
 - Writing posts requires login. New posts store author user id + username snapshot.
@@ -129,7 +130,7 @@ Startup fails if required security env vars are missing.
 - Admin audit page includes filters (`action`, `result`, `actor username`, date range) and pagination.
 
 ## Post display
-- Prompt and response are rendered as sanitized Markdown.
+- Prompt/response content blocks are rendered as sanitized Markdown.
 - Fenced code blocks (```...```) are displayed as code sections.
 - Each post detail page provides `Copy Prompt` and `Copy Response` buttons to copy the full original text.
 - Each code block shows a language badge (for example `python`) and a dedicated copy button.

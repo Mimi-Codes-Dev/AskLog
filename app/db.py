@@ -34,7 +34,6 @@ def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     apply_non_destructive_migrations()
     backfill_post_prompt_response_blocks_from_legacy_columns()
-    apply_destructive_post_content_cleanup()
     bootstrap_admin()
 
 
