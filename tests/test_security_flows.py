@@ -425,6 +425,9 @@ def test_index_sort_defaults_to_latest(client_ctx):
     assert page.status_code == 200
     assert '<option value="latest" selected>' in page.text
     assert "/static/js/index_viewer.js" in page.text
+    assert "/static/js/theme_bootstrap.js" in page.text
+    assert "<style>" not in page.text
+    assert "(() => {" not in page.text
     assert "Apply" not in page.text
 
 

@@ -4,32 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}AskLog{% endblock %}</title>
-    <style>
-      html[data-theme="dark"] {
-        background: #0c1220;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        html:not([data-theme]) {
-          background: #0c1220;
-        }
-      }
-    </style>
-    <script>
-      (() => {
-        if (document.documentElement.hasAttribute("data-theme")) {
-          return;
-        }
-        try {
-          const stored = window.localStorage.getItem("asklog_theme");
-          const systemPrefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-          const theme = stored === "dark" || stored === "light" ? stored : (systemPrefersDark ? "dark" : "light");
-          document.documentElement.setAttribute("data-theme", theme);
-        } catch (_err) {
-          document.documentElement.setAttribute("data-theme", "light");
-        }
-      })();
-    </script>
+    <script src="/static/js/theme_bootstrap.js"></script>
     <link rel="stylesheet" href="/static/css/style.css" />
   </head>
   <body>

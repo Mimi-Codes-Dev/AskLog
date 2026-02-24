@@ -1,3 +1,13 @@
+html[data-theme="dark"] {
+  background: #0c1220;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    background: #0c1220;
+  }
+}
+
 :root {
   --font-sans: "IBM Plex Sans", "Segoe UI", "Noto Sans", sans-serif;
   --font-mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Monaco, monospace;
