@@ -276,6 +276,10 @@ def test_new_success_writes_author_fields(client_ctx):
     assert blocks[-1].position == 1
     assert blocks[-1].prompt == "Prompt"
     assert blocks[-1].response == "Response"
+    create_logs = [log for log in fake_session.audit_logs if log.action == "post_create"]
+    assert create_logs
+    assert create_logs[-1].details.get("actor_role") == "writer"
+    assert create_logs[-1].details.get("post_title") == "Title"
 
 
 def test_new_supports_multiple_prompt_response_pairs(client_ctx):
@@ -712,6 +716,9 @@ def test_edit_post_rewrites_prompt_response_blocks(client_ctx):
         updated_at=utcnow(),
     )
     fake_session.add(post)
+    for block in list(fake_session.post_prompt_response_blocks.values()):
+        if block.post_id == post.id:
+            fake_session.delete(block)
     fake_session.add(
         PostPromptResponseBlock(
             post_id=post.id,
@@ -722,6 +729,11 @@ def test_edit_post_rewrites_prompt_response_blocks(client_ctx):
             updated_at=utcnow(),
         )
     )
+    existing_block = sorted(
+        [block for block in fake_session.post_prompt_response_blocks.values() if block.post_id == post.id],
+        key=lambda block: block.position,
+    )[0]
+    existing_block_id = existing_block.id
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
 
     page = client.get(f"/post/{post.id}/edit")
@@ -743,8 +755,92 @@ def test_edit_post_rewrites_prompt_response_blocks(client_ctx):
         key=lambda block: block.position,
     )
     assert len(blocks) == 2
+    assert blocks[0].id == existing_block_id
     assert blocks[0].prompt == "new-prompt-1"
     assert blocks[1].response == "new-response-2"
+
+
+def test_edit_post_noop_returns_400_and_no_audit(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit-noop", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="keep-title",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={
+            "title": "keep-title",
+            "prompt": "p",
+            "response": "r",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 400
+    assert "no changes detected" in response.text
+    assert not any(log.action == "post_edit" for log in fake_session.audit_logs)
+
+
+def test_edit_post_in_place_removes_extra_blocks(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit-remove", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="old-title",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    extra_block = PostPromptResponseBlock(
+        post_id=post.id,
+        position=2,
+        prompt="second-prompt",
+        response="second-response",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(extra_block)
+
+    base_block = sorted(
+        [block for block in fake_session.post_prompt_response_blocks.values() if block.post_id == post.id],
+        key=lambda block: block.position,
+    )[0]
+    base_block_id = base_block.id
+
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={
+            "title": "new-title",
+            "prompt": "new-prompt-1",
+            "response": "new-response-1",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    blocks = sorted(
+        [block for block in fake_session.post_prompt_response_blocks.values() if block.post_id == post.id],
+        key=lambda block: block.position,
+    )
+    assert len(blocks) == 1
+    assert blocks[0].id == base_block_id
+    assert blocks[0].prompt == "new-prompt-1"
+    assert extra_block.id not in fake_session.post_prompt_response_blocks
 
 
 def test_edit_post_requires_csrf_when_authenticated(client_ctx):

@@ -463,6 +463,42 @@ def set_post_prompt_response_blocks(
         )
 
 
+def sync_post_prompt_response_blocks_in_place(
+    session: Session,
+    post: Post,
+    blocks: list[dict[str, str]],
+    *,
+    now: datetime,
+) -> None:
+    existing_blocks = get_post_prompt_response_blocks(session, post.id)
+    existing_by_position = {block.position: block for block in existing_blocks}
+
+    for idx, block in enumerate(blocks, start=1):
+        existing = existing_by_position.get(idx)
+        if existing is None:
+            session.add(
+                PostPromptResponseBlock(
+                    post_id=post.id,
+                    position=idx,
+                    prompt=block["prompt"],
+                    response=block["response"],
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            continue
+        if existing.prompt != block["prompt"] or existing.response != block["response"]:
+            existing.prompt = block["prompt"]
+            existing.response = block["response"]
+            existing.updated_at = now
+            session.add(existing)
+
+    new_count = len(blocks)
+    for existing in existing_blocks:
+        if existing.position > new_count:
+            session.delete(existing)
+
+
 def get_post_votes(session: Session, post_id: UUID) -> list[PostVote]:
     votes = session.exec(
         select(PostVote)
@@ -947,6 +983,20 @@ def create_post(
     )
     session.add(new_post)
     set_post_prompt_response_blocks(session, new_post, blocks, now=now)
+    add_audit_log(
+        session,
+        request,
+        action="post_create",
+        result="success",
+        actor_user=current_user,
+        target_type="post",
+        target_id=str(new_post.id),
+        details={
+            "actor_role": current_user.role,
+            "post_title": new_post.title,
+            "block_count": len(blocks),
+        },
+    )
     session.commit()
     return RedirectResponse(url=f"/post/{new_post.id}", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -1427,6 +1477,34 @@ def edit_post(
         "model_version": post.model_version,
         "tags": post.tags,
     }
+    changed_fields = []
+    if previous_values["title"] != clean_title:
+        changed_fields.append("title")
+    if previous_blocks_signature != next_blocks_signature:
+        changed_fields.append("prompt_response_blocks")
+    if previous_values["model"] != clean_model:
+        changed_fields.append("model")
+    if previous_values["model_version"] != clean_model_version:
+        changed_fields.append("model_version")
+    if previous_values["tags"] != clean_tags:
+        changed_fields.append("tags")
+    if not changed_fields:
+        return render_template(
+            request,
+            session,
+            "post_edit.html",
+            {
+                "post": post,
+                "error": "no changes detected",
+                "form_title": clean_title,
+                "form_blocks": blocks,
+                "form_model": clean_model or "",
+                "form_model_version": clean_model_version or "",
+                "form_tags": ", ".join(clean_tags),
+                "post_block_max": POST_CONTENT_BLOCK_MAX,
+            },
+            status_code=400,
+        )
 
     now = utcnow()
     post.title = clean_title
@@ -1434,20 +1512,8 @@ def edit_post(
     post.model_version = clean_model_version
     post.tags = clean_tags
     post.updated_at = now
-    set_post_prompt_response_blocks(session, post, blocks, now=now)
+    sync_post_prompt_response_blocks_in_place(session, post, blocks, now=now)
     session.add(post)
-
-    changed_fields = []
-    if previous_values["title"] != post.title:
-        changed_fields.append("title")
-    if previous_blocks_signature != next_blocks_signature:
-        changed_fields.append("prompt_response_blocks")
-    if previous_values["model"] != post.model:
-        changed_fields.append("model")
-    if previous_values["model_version"] != post.model_version:
-        changed_fields.append("model_version")
-    if previous_values["tags"] != post.tags:
-        changed_fields.append("tags")
 
     add_audit_log(
         session,
