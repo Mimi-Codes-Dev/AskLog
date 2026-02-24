@@ -1,9 +1,10 @@
 import os
 import re
+from html import escape
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlencode
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import bleach
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, status
@@ -193,22 +194,23 @@ def parse_prompt_response_blocks(prompt_values: list[str] | None, response_value
     return blocks, None
 
 
-def preserve_math_delimiters(text: str) -> tuple[str, dict[str, str]]:
-    token_map: dict[str, str] = {}
+def preserve_math_delimiters(text: str) -> tuple[str, dict[str, tuple[str, str, str]]]:
+    token_map: dict[str, tuple[str, str, str]] = {}
     token_index = 0
+    token_suffix = uuid4().hex
 
     def _replace_in_segment(segment: str) -> str:
         nonlocal token_index
 
-        def _store(match: re.Match[str]) -> str:
+        def _store_with(left_delimiter: str, right_delimiter: str, match: re.Match[str]) -> str:
             nonlocal token_index
-            token = f"ASKLOG_MATH_TOKEN_{token_index}_END"
+            token = f"ASKLOG_MATH_TOKEN_{token_suffix}_{token_index}_END"
             token_index += 1
-            token_map[token] = match.group(0)
+            token_map[token] = (left_delimiter, match.group(1), right_delimiter)
             return token
 
-        segment = MATH_BLOCK_PATTERN.sub(_store, segment)
-        segment = MATH_INLINE_PATTERN.sub(_store, segment)
+        segment = MATH_BLOCK_PATTERN.sub(lambda match: _store_with(r"\[", r"\]", match), segment)
+        segment = MATH_INLINE_PATTERN.sub(lambda match: _store_with(r"\(", r"\)", match), segment)
         return segment
 
     parts = FENCED_CODE_BLOCK_PATTERN.split(text)
@@ -218,10 +220,11 @@ def preserve_math_delimiters(text: str) -> tuple[str, dict[str, str]]:
     return "".join(parts), token_map
 
 
-def restore_math_delimiters(text: str, token_map: dict[str, str]) -> str:
+def restore_math_delimiters(text: str, token_map: dict[str, tuple[str, str, str]]) -> str:
     restored = text
-    for token, original in token_map.items():
-        restored = restored.replace(token, original)
+    for token, (left_delimiter, inner_content, right_delimiter) in token_map.items():
+        safe_math = f"{left_delimiter}{escape(inner_content, quote=True)}{right_delimiter}"
+        restored = restored.replace(token, safe_math)
     return restored
 
 

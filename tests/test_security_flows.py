@@ -1464,3 +1464,45 @@ def test_markdown_preserve_math_does_not_touch_fenced_code(client_ctx):
     assert "<pre><code" in html
     assert r"\\(x\\)" in html
     assert "ASKLOG_MATH_TOKEN_" not in html
+
+
+@pytest.mark.parametrize(
+    "payload,forbidden_active_fragments,expected_escaped_fragments",
+    [
+        (
+            r"Inline math: \(<img src=x onerror=alert(1)>\)",
+            ["<img"],
+            ["&lt;img src=x onerror=alert(1)&gt;"],
+        ),
+        (
+            r"Block math: \[</p><script>alert(1)</script>\]",
+            ["<script", "</script>"],
+            ["&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;"],
+        ),
+        (
+            r"Math link: \(<a href=\"javascript:alert(1)\">x</a>\)",
+            ["<a "],
+            ["&lt;a href=", "javascript:alert(1)", "&lt;/a&gt;"],
+        ),
+    ],
+)
+def test_markdown_math_restoration_escapes_html_payloads(
+    client_ctx,
+    payload,
+    forbidden_active_fragments,
+    expected_escaped_fragments,
+):
+    _, _, app_main, _ = client_ctx
+    html = app_main.render_markdown_safe(payload)
+
+    for fragment in forbidden_active_fragments:
+        assert fragment not in html
+    for fragment in expected_escaped_fragments:
+        assert fragment in html
+
+
+def test_markdown_math_restore_does_not_replace_user_token_like_text(client_ctx):
+    _, _, app_main, _ = client_ctx
+    token_like = "ASKLOG_MATH_TOKEN_0_END"
+    html = app_main.render_markdown_safe(f"literal token {token_like}")
+    assert token_like in html
