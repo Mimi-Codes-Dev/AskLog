@@ -34,73 +34,75 @@
     {% endif %}
   </section>
 
-  <section id="votes" class="page-section stack interaction-section">
-    <div class="section-head">
-      <h2>Votes</h2>
-    </div>
-    <div class="vote-stats">
-      <span class="status-pill status-pill--active">Upvotes: {{ upvote_count }}</span>
-      <span class="status-pill status-pill--disabled">Downvotes: {{ downvote_count }}</span>
-    </div>
-    {% if current_user %}
-      <div class="vote-actions">
-        <form method="post" action="/post/{{ post.id }}/vote">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
-          <input type="hidden" name="vote" value="up" />
-          <button class="btn {{ 'btn--primary' if my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
-        </form>
-        <form method="post" action="/post/{{ post.id }}/vote">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
-          <input type="hidden" name="vote" value="down" />
-          <button class="btn {{ 'btn--danger' if my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
-        </form>
-        <form method="post" action="/post/{{ post.id }}/vote">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
-          <input type="hidden" name="vote" value="clear" />
-          <button class="btn btn--secondary" type="submit">Clear</button>
-        </form>
-      </div>
-    {% else %}
-      <p class="meta">Login to vote on this post.</p>
-    {% endif %}
-  </section>
+  <div class="post-layout">
+    <div class="post-main">
+      <section id="votes" class="page-section stack interaction-section">
+        <div class="section-head">
+          <h2>Votes</h2>
+        </div>
+        <div class="vote-stats">
+          <span class="status-pill status-pill--active">Upvotes: {{ upvote_count }}</span>
+          <span class="status-pill status-pill--disabled">Downvotes: {{ downvote_count }}</span>
+        </div>
+        {% if current_user %}
+          <div class="vote-actions">
+            <form method="post" action="/post/{{ post.id }}/vote">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+              <input type="hidden" name="vote" value="up" />
+              <button class="btn {{ 'btn--primary' if my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+            </form>
+            <form method="post" action="/post/{{ post.id }}/vote">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+              <input type="hidden" name="vote" value="down" />
+              <button class="btn {{ 'btn--danger' if my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+            </form>
+            <form method="post" action="/post/{{ post.id }}/vote">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+              <input type="hidden" name="vote" value="clear" />
+              <button class="btn btn--secondary" type="submit">Clear</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="meta">Login to vote on this post.</p>
+        {% endif %}
+      </section>
 
-  {% for block in content_blocks %}
-    <section class="page-section stack content-section">
-      <div class="section-head">
-        <h2>{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</h2>
-        <button
-          type="button"
-          class="btn btn--secondary copy-btn"
-          data-copy-source="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}"
-        >
-          Copy Prompt
-        </button>
-      </div>
-      <div class="rendered-markdown">{{ block.prompt_html | safe }}</div>
-      <textarea id="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.prompt_raw }}</textarea>
-    </section>
+      {% for block in content_blocks %}
+        <section id="prompt-{{ block.position }}" class="page-section stack content-section">
+          <div class="section-head">
+            <h2>{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</h2>
+            <button
+              type="button"
+              class="btn btn--secondary copy-btn"
+              data-copy-source="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}"
+            >
+              Copy Prompt
+            </button>
+          </div>
+          <div class="rendered-markdown">{{ block.prompt_html | safe }}</div>
+          <textarea id="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.prompt_raw }}</textarea>
+        </section>
 
-    <section class="page-section stack content-section">
-      <div class="section-head">
-        <h2>{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</h2>
-        <button
-          type="button"
-          class="btn btn--secondary copy-btn"
-          data-copy-source="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}"
-        >
-          Copy Response
-        </button>
-      </div>
-      <div class="rendered-markdown">{{ block.response_html | safe }}</div>
-      <textarea id="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.response_raw }}</textarea>
-    </section>
-  {% endfor %}
+        <section id="response-{{ block.position }}" class="page-section stack content-section">
+          <div class="section-head">
+            <h2>{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</h2>
+            <button
+              type="button"
+              class="btn btn--secondary copy-btn"
+              data-copy-source="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}"
+            >
+              Copy Response
+            </button>
+          </div>
+          <div class="rendered-markdown">{{ block.response_html | safe }}</div>
+          <textarea id="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.response_raw }}</textarea>
+        </section>
+      {% endfor %}
 
-  <section id="comments" class="page-section stack comments-section">
+      <section id="comments" class="page-section stack comments-section">
     <div class="section-head comments-head">
       <h2>Comments</h2>
       <form class="comment-sort-form" method="get" action="/post/{{ post.id }}">
@@ -275,7 +277,23 @@
     {% else %}
       <p class="empty">No comments yet.</p>
     {% endif %}
-  </section>
+      </section>
+    </div>
+
+    <aside class="post-toc card stack" aria-label="Post section navigation">
+      <h2 class="section-title">On This Page</h2>
+      <nav>
+        <ul class="post-toc-list">
+          <li><a class="post-toc-link" href="#votes">Votes</a></li>
+          {% for block in content_blocks %}
+            <li><a class="post-toc-link" href="#prompt-{{ block.position }}">{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</a></li>
+            <li><a class="post-toc-link" href="#response-{{ block.position }}">{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</a></li>
+          {% endfor %}
+          <li><a class="post-toc-link" href="#comments">Comments</a></li>
+        </ul>
+      </nav>
+    </aside>
+  </div>
 {% endblock %}
 {% block page_scripts %}
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />

@@ -83,6 +83,112 @@ function renderMathInMarkdownBlocks() {
 
 renderMathInMarkdownBlocks();
 
+function initPostSectionNav() {
+  const toc = document.querySelector(".post-toc");
+  if (!toc) {
+    return;
+  }
+
+  const links = Array.from(toc.querySelectorAll(".post-toc-link[href^='#']"));
+  if (!links.length) {
+    return;
+  }
+
+  const sectionMap = new Map();
+  links.forEach((link) => {
+    const href = link.getAttribute("href") || "";
+    const id = decodeURIComponent(href.replace(/^#/, ""));
+    if (!id) {
+      return;
+    }
+    const section = document.getElementById(id);
+    if (!section) {
+      return;
+    }
+    sectionMap.set(id, { section, link });
+  });
+
+  const sectionEntries = Array.from(sectionMap.entries()).map(([, value]) => value);
+  if (!sectionEntries.length) {
+    return;
+  }
+
+  let activeId = "";
+  const setActive = (id) => {
+    if (!id || id === activeId || !sectionMap.has(id)) {
+      return;
+    }
+    sectionEntries.forEach(({ link }) => {
+      link.classList.remove("is-active");
+      link.removeAttribute("aria-current");
+    });
+    const entry = sectionMap.get(id);
+    if (entry) {
+      entry.link.classList.add("is-active");
+      entry.link.setAttribute("aria-current", "location");
+    }
+    activeId = id;
+  };
+
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  sectionEntries.forEach(({ section, link }) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      section.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      window.history.replaceState(null, "", `#${section.id}`);
+      setActive(section.id);
+    });
+  });
+
+  const visibleSectionIds = new Set();
+  const updateActiveFromViewport = () => {
+    if (visibleSectionIds.size) {
+      const candidates = sectionEntries.filter(({ section }) => visibleSectionIds.has(section.id));
+      if (candidates.length) {
+        candidates.sort(
+          (a, b) => Math.abs(a.section.getBoundingClientRect().top - 120) - Math.abs(b.section.getBoundingClientRect().top - 120),
+        );
+        setActive(candidates[0].section.id);
+        return;
+      }
+    }
+    const passed = sectionEntries.filter(({ section }) => section.getBoundingClientRect().top <= 140);
+    setActive((passed[passed.length - 1] || sectionEntries[0]).section.id);
+  };
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          visibleSectionIds.add(entry.target.id);
+        } else {
+          visibleSectionIds.delete(entry.target.id);
+        }
+      });
+      updateActiveFromViewport();
+    },
+    {
+      root: null,
+      rootMargin: "-18% 0px -60% 0px",
+      threshold: [0, 0.1, 0.35, 0.6, 1],
+    },
+  );
+
+  sectionEntries.forEach(({ section }) => observer.observe(section));
+
+  const initialHash = decodeURIComponent((window.location.hash || "").replace(/^#/, ""));
+  if (initialHash && sectionMap.has(initialHash)) {
+    setActive(initialHash);
+  } else {
+    setActive(sectionEntries[0].section.id);
+  }
+}
+
+initPostSectionNav();
+
 const commentSortForm = document.querySelector(".comment-sort-form");
 const commentSortSelect = commentSortForm ? commentSortForm.querySelector("select[name='comment_sort']") : null;
 if (commentSortForm && commentSortSelect) {
