@@ -86,7 +86,7 @@
 
     <section class="page-section stack content-section">
       <div class="section-head">
-        <h2>Response #{{ block.position }}</h2>
+        <h2>{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</h2>
         <button
           type="button"
           class="btn btn--secondary copy-btn"
