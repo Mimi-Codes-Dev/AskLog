@@ -145,11 +145,11 @@ def apply_non_destructive_migrations() -> None:
                 """
             )
         )
+        conn.execute(text("ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS parent_comment_id UUID NULL"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_post_id ON post_comments(post_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_parent_comment_id ON post_comments(parent_comment_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_author_user_id ON post_comments(author_user_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_created_at ON post_comments(created_at)"))
-        conn.execute(text("ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS parent_comment_id UUID NULL"))
         conn.execute(
             text(
                 """
