@@ -784,19 +784,20 @@ def index(
     if search_query:
         ts_query = func.websearch_to_tsquery("simple", search_query)
         rank_expr = func.ts_rank(search_vector, ts_query)
+        block_search_vector = func.to_tsvector(
+            "simple",
+            func.concat(
+                func.coalesce(PostPromptResponseBlock.prompt, ""),
+                " ",
+                func.coalesce(PostPromptResponseBlock.response, ""),
+            ),
+        )
         block_rank_expr = (
             select(
                 func.coalesce(
                     func.sum(
                         func.ts_rank(
-                            func.to_tsvector(
-                                "simple",
-                                func.concat(
-                                    func.coalesce(PostPromptResponseBlock.prompt, ""),
-                                    " ",
-                                    func.coalesce(PostPromptResponseBlock.response, ""),
-                                ),
-                            ),
+                            block_search_vector,
                             ts_query,
                         )
                     ),
@@ -806,22 +807,14 @@ def index(
             .where(PostPromptResponseBlock.post_id == Post.id)
             .scalar_subquery()
         )
-        combined_rank_expr = rank_expr + block_rank_expr
-        like_query = f"%{search_query}%"
+        combined_rank_expr = (rank_expr * 2.0) + block_rank_expr
         block_match_subquery = (
             select(PostPromptResponseBlock.post_id)
-            .where(
-                or_(
-                    PostPromptResponseBlock.prompt.ilike(like_query),
-                    PostPromptResponseBlock.response.ilike(like_query),
-                )
-            )
+            .where(block_search_vector.op("@@")(ts_query))
             .distinct()
         )
         search_filter = or_(
             search_vector.op("@@")(ts_query),
-            Post.title.ilike(like_query),
-            cast(Post.tags, String).ilike(like_query),
             Post.id.in_(block_match_subquery),
         )
         total_posts = session.exec(select(func.count()).select_from(Post).where(search_filter)).one()

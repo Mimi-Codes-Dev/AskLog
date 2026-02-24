@@ -112,7 +112,20 @@ def apply_non_destructive_migrations() -> None:
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_target_id ON audit_logs(target_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_result ON audit_logs(result)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_logs_created_at ON audit_logs(created_at)"))
-        conn.execute(text("DROP INDEX IF EXISTS ix_posts_search_fts"))
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_posts_search_fts
+                ON posts
+                USING GIN (
+                    to_tsvector(
+                        'simple',
+                        coalesce(title, '') || ' ' || coalesce(tags::text, '')
+                    )
+                )
+                """
+            )
+        )
         conn.execute(
             text(
                 """
@@ -470,7 +483,6 @@ def backfill_post_prompt_response_blocks_from_legacy_columns() -> None:
 
 def apply_destructive_post_content_cleanup() -> None:
     with engine.begin() as conn:
-        conn.execute(text("DROP INDEX IF EXISTS ix_posts_search_fts"))
         conn.execute(text("ALTER TABLE posts DROP COLUMN IF EXISTS prompt"))
         conn.execute(text("ALTER TABLE posts DROP COLUMN IF EXISTS response"))
 

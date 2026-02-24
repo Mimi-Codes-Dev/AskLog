@@ -398,6 +398,10 @@ def test_search_sql_includes_block_rank_expression(client_ctx):
     combined_sql = "\n".join(fake_session.exec_statements).lower()
     assert "post_prompt_response_blocks" in combined_sql
     assert "sum(ts_rank" in combined_sql
+    assert "websearch_to_tsquery" in combined_sql
+    assert "@@" in combined_sql
+    assert "post_prompt_response_blocks.prompt ilike" not in combined_sql
+    assert "post_prompt_response_blocks.response ilike" not in combined_sql
 
 
 def test_post_detail_queries_use_post_scoped_filters(client_ctx):
