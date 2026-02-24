@@ -22,6 +22,7 @@ from app.models import (
     CommentCooldown,
     CommentVote,
     Post,
+    PostPromptResponseBlock,
     PostComment,
     PostVote,
     User,
@@ -118,6 +119,7 @@ AUDIT_PAGE_SIZE = 20
 COMMENT_MAX_LENGTH = 2000
 COMMENT_COOLDOWN_SECONDS = 30
 COMMENT_SORT_OPTIONS = {"hot", "newest", "oldest"}
+POST_CONTENT_BLOCK_MAX = 10
 
 
 @app.on_event("startup")
@@ -154,6 +156,41 @@ def parse_csv_items(raw: str) -> list[str]:
     if not raw.strip():
         return []
     return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def build_form_blocks_for_render(prompts: list[str] | None, responses: list[str] | None) -> list[dict[str, str]]:
+    prompt_values = list(prompts or [])
+    response_values = list(responses or [])
+    row_count = max(len(prompt_values), len(response_values), 1)
+    rows: list[dict[str, str]] = []
+    for idx in range(row_count):
+        rows.append(
+            {
+                "prompt": prompt_values[idx] if idx < len(prompt_values) else "",
+                "response": response_values[idx] if idx < len(response_values) else "",
+            }
+        )
+    return rows
+
+
+def parse_prompt_response_blocks(prompt_values: list[str] | None, response_values: list[str] | None) -> tuple[list[dict[str, str]], str | None]:
+    prompts = [value for value in (prompt_values or [])]
+    responses = [value for value in (response_values or [])]
+    if len(prompts) != len(responses):
+        return [], "prompt and response pairs are malformed"
+    if len(prompts) == 0:
+        return [], "at least one prompt/response pair is required"
+    if len(prompts) > POST_CONTENT_BLOCK_MAX:
+        return [], f"too many prompt/response pairs (max {POST_CONTENT_BLOCK_MAX})"
+
+    blocks: list[dict[str, str]] = []
+    for idx, (prompt_raw, response_raw) in enumerate(zip(prompts, responses), start=1):
+        clean_prompt = prompt_raw.strip()
+        clean_response = response_raw.strip()
+        if not clean_prompt or not clean_response:
+            return [], f"prompt/response pair #{idx} must include both prompt and response"
+        blocks.append({"prompt": clean_prompt, "response": clean_response})
+    return blocks, None
 
 
 def preserve_math_delimiters(text: str) -> tuple[str, dict[str, str]]:
@@ -385,6 +422,41 @@ def get_post_comments(session: Session, post_id: UUID) -> list[PostComment]:
     return [comment for comment in all_comments if comment.post_id == post_id]
 
 
+def get_post_prompt_response_blocks(session: Session, post_id: UUID) -> list[PostPromptResponseBlock]:
+    all_blocks = session.exec(
+        select(PostPromptResponseBlock).order_by(PostPromptResponseBlock.position.asc())
+    ).all()
+    return [block for block in all_blocks if block.post_id == post_id]
+
+
+def set_post_prompt_response_blocks(
+    session: Session,
+    post: Post,
+    blocks: list[dict[str, str]],
+    *,
+    now: datetime,
+) -> None:
+    existing_blocks = get_post_prompt_response_blocks(session, post.id)
+    for block in existing_blocks:
+        session.delete(block)
+
+    for idx, block in enumerate(blocks, start=1):
+        session.add(
+            PostPromptResponseBlock(
+                post_id=post.id,
+                position=idx,
+                prompt=block["prompt"],
+                response=block["response"],
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+    # Keep legacy columns in sync during compatibility window.
+    post.prompt = blocks[0]["prompt"]
+    post.response = blocks[0]["response"]
+
+
 def get_post_votes(session: Session, post_id: UUID) -> list[PostVote]:
     all_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
     return [vote for vote in all_votes if vote.post_id == post_id]
@@ -421,6 +493,18 @@ def render_post_detail_page(
     comment_sort: str = "hot",
 ):
     comments = get_post_comments(session, post.id)
+    blocks = get_post_prompt_response_blocks(session, post.id)
+    if not blocks:
+        blocks = [
+            PostPromptResponseBlock(
+                post_id=post.id,
+                position=1,
+                prompt=post.prompt,
+                response=post.response,
+                created_at=post.created_at,
+                updated_at=post.updated_at,
+            )
+        ]
     clean_comment_sort = normalize_comment_sort(comment_sort)
 
     comment_ids = {comment.id for comment in comments}
@@ -519,10 +603,16 @@ def render_post_detail_page(
             "created_at_display": created_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
             "updated_at_display": updated_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
             "show_updated_at": show_updated_at,
-            "prompt_html": render_markdown_safe(post.prompt),
-            "response_html": render_markdown_safe(post.response),
-            "prompt_raw": post.prompt,
-            "response_raw": post.response,
+            "content_blocks": [
+                {
+                    "position": block.position,
+                    "prompt_html": render_markdown_safe(block.prompt),
+                    "response_html": render_markdown_safe(block.response),
+                    "prompt_raw": block.prompt,
+                    "response_raw": block.response,
+                }
+                for block in blocks
+            ],
             "can_delete": can_delete_post(current_user, post),
             "can_edit": can_edit_post(current_user, post),
             "comments": comments_view,
@@ -758,15 +848,28 @@ def new_post_form(request: Request, session: Session = Depends(get_session)):
     current_user = get_optional_user(request, session)
     if current_user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    return render_template(request, session, "new.html", {"creator_username": current_user.username})
+    return render_template(
+        request,
+        session,
+        "new.html",
+        {
+            "creator_username": current_user.username,
+            "form_title": "",
+            "form_model": "",
+            "form_model_version": "",
+            "form_tags": "",
+            "form_blocks": [{"prompt": "", "response": ""}],
+            "post_block_max": POST_CONTENT_BLOCK_MAX,
+        },
+    )
 
 
 @app.post("/new")
 def create_post(
     request: Request,
     title: Annotated[str, Form(...)],
-    prompt: Annotated[str, Form(...)],
-    response: Annotated[str, Form(...)],
+    prompt: Annotated[list[str] | None, Form()] = None,
+    response: Annotated[list[str] | None, Form()] = None,
     csrf_token: Annotated[str | None, Form()] = None,
     model: Annotated[str | None, Form()] = None,
     model_version: Annotated[str | None, Form()] = None,
@@ -777,31 +880,46 @@ def create_post(
     current_user = get_optional_user(request, session)
     if current_user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    blocks, block_error = parse_prompt_response_blocks(prompt, response)
+    clean_title = title.strip()
+    clean_model = (model.strip() or None) if model is not None else None
+    clean_model_version = (model_version.strip() or None) if model_version is not None else None
+    clean_tags = parse_csv_items(tags)
 
-    if not title.strip() or not prompt.strip() or not response.strip():
+    if not clean_title or block_error:
         return render_template(
             request,
             session,
             "new.html",
-            {"error": "title, prompt, response are required", "creator_username": current_user.username},
+            {
+                "error": block_error or "title is required",
+                "creator_username": current_user.username,
+                "form_title": clean_title,
+                "form_model": clean_model or "",
+                "form_model_version": clean_model_version or "",
+                "form_tags": ", ".join(clean_tags),
+                "form_blocks": build_form_blocks_for_render(prompt, response),
+                "post_block_max": POST_CONTENT_BLOCK_MAX,
+            },
             status_code=400,
         )
 
+    now = utcnow()
     new_post = Post(
         author_user_id=current_user.id,
         author_username=current_user.username,
-        title=title.strip(),
-        prompt=prompt.strip(),
-        response=response.strip(),
-        model=(model.strip() or None) if model is not None else None,
-        model_version=(model_version.strip() or None) if model_version is not None else None,
-        tags=parse_csv_items(tags),
-        created_at=utcnow(),
-        updated_at=utcnow(),
+        title=clean_title,
+        prompt=blocks[0]["prompt"],
+        response=blocks[0]["response"],
+        model=clean_model,
+        model_version=clean_model_version,
+        tags=clean_tags,
+        created_at=now,
+        updated_at=now,
     )
     session.add(new_post)
+    set_post_prompt_response_blocks(session, new_post, blocks, now=now)
     session.commit()
-    session.refresh(new_post)
     return RedirectResponse(url=f"/post/{new_post.id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -1199,6 +1317,10 @@ def edit_post_form(post_id: UUID, request: Request, session: Session = Depends(g
         raise HTTPException(status_code=404, detail="Post not found")
     if not can_edit_post(current_user, post):
         raise HTTPException(status_code=403, detail="not allowed to edit this post")
+    blocks = get_post_prompt_response_blocks(session, post.id)
+    form_blocks = [{"prompt": block.prompt, "response": block.response} for block in blocks] or [
+        {"prompt": post.prompt, "response": post.response}
+    ]
 
     return render_template(
         request,
@@ -1207,11 +1329,11 @@ def edit_post_form(post_id: UUID, request: Request, session: Session = Depends(g
         {
             "post": post,
             "form_title": post.title,
-            "form_prompt": post.prompt,
-            "form_response": post.response,
+            "form_blocks": form_blocks,
             "form_model": post.model or "",
             "form_model_version": post.model_version or "",
             "form_tags": ", ".join(post.tags) if post.tags else "",
+            "post_block_max": POST_CONTENT_BLOCK_MAX,
         },
     )
 
@@ -1221,8 +1343,8 @@ def edit_post(
     post_id: UUID,
     request: Request,
     title: Annotated[str, Form(...)],
-    prompt: Annotated[str, Form(...)],
-    response: Annotated[str, Form(...)],
+    prompt: Annotated[list[str] | None, Form()] = None,
+    response: Annotated[list[str] | None, Form()] = None,
     csrf_token: Annotated[str | None, Form()] = None,
     model: Annotated[str | None, Form()] = None,
     model_version: Annotated[str | None, Form()] = None,
@@ -1241,55 +1363,57 @@ def edit_post(
         raise HTTPException(status_code=403, detail="not allowed to edit this post")
 
     clean_title = title.strip()
-    clean_prompt = prompt.strip()
-    clean_response = response.strip()
+    blocks, block_error = parse_prompt_response_blocks(prompt, response)
     clean_model = (model.strip() or None) if model is not None else None
     clean_model_version = (model_version.strip() or None) if model_version is not None else None
     clean_tags = parse_csv_items(tags)
 
-    if not clean_title or not clean_prompt or not clean_response:
+    if not clean_title or block_error:
         return render_template(
             request,
             session,
             "post_edit.html",
             {
                 "post": post,
-                "error": "title, prompt, response are required",
+                "error": block_error or "title is required",
                 "form_title": clean_title,
-                "form_prompt": clean_prompt,
-                "form_response": clean_response,
+                "form_blocks": build_form_blocks_for_render(prompt, response),
                 "form_model": clean_model or "",
                 "form_model_version": clean_model_version or "",
                 "form_tags": ", ".join(clean_tags),
+                "post_block_max": POST_CONTENT_BLOCK_MAX,
             },
             status_code=400,
         )
 
+    current_blocks = get_post_prompt_response_blocks(session, post.id)
+    previous_blocks_signature = "||".join(
+        f"{block.position}:{block.prompt}=>{block.response}" for block in current_blocks
+    )
+    next_blocks_signature = "||".join(
+        f"{idx}:{block['prompt']}=>{block['response']}" for idx, block in enumerate(blocks, start=1)
+    )
     previous_values = {
         "title": post.title,
-        "prompt": post.prompt,
-        "response": post.response,
         "model": post.model,
         "model_version": post.model_version,
         "tags": post.tags,
     }
 
+    now = utcnow()
     post.title = clean_title
-    post.prompt = clean_prompt
-    post.response = clean_response
     post.model = clean_model
     post.model_version = clean_model_version
     post.tags = clean_tags
-    post.updated_at = utcnow()
+    post.updated_at = now
+    set_post_prompt_response_blocks(session, post, blocks, now=now)
     session.add(post)
 
     changed_fields = []
     if previous_values["title"] != post.title:
         changed_fields.append("title")
-    if previous_values["prompt"] != post.prompt:
-        changed_fields.append("prompt")
-    if previous_values["response"] != post.response:
-        changed_fields.append("response")
+    if previous_blocks_signature != next_blocks_signature:
+        changed_fields.append("prompt_response_blocks")
     if previous_values["model"] != post.model:
         changed_fields.append("model")
     if previous_values["model_version"] != post.model_version:

@@ -9,6 +9,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Integer,
     SmallInteger,
     String,
     UniqueConstraint,
@@ -88,6 +89,45 @@ class Post(SQLModel, table=True):
             DateTime(timezone=True),
             nullable=False,
             index=True,
+            server_default=func.now(),
+        ),
+    )
+    updated_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+
+
+class PostPromptResponseBlock(SQLModel, table=True):
+    __tablename__ = "post_prompt_response_blocks"
+    __table_args__ = (
+        UniqueConstraint("post_id", "position", name="uq_post_prompt_response_blocks_post_position"),
+        CheckConstraint("position >= 1", name="ck_post_prompt_response_blocks_position_positive"),
+        CheckConstraint("length(btrim(prompt)) > 0", name="ck_post_prompt_response_blocks_prompt_not_blank"),
+        CheckConstraint("length(btrim(response)) > 0", name="ck_post_prompt_response_blocks_response_not_blank"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    post_id: UUID = Field(
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("posts.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+    )
+    position: int = Field(sa_column=Column(Integer, nullable=False))
+    prompt: str
+    response: str
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
             server_default=func.now(),
         ),
     )

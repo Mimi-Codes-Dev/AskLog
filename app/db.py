@@ -4,7 +4,7 @@ from typing import Generator
 from sqlalchemy import text
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.models import ALLOWED_ROLES, User, utcnow
+from app.models import ALLOWED_ROLES, Post, PostPromptResponseBlock, User, utcnow
 from app.security import hash_password, validate_password_strength
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
@@ -33,6 +33,7 @@ engine = create_engine(DATABASE_URL, echo=False)
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     apply_non_destructive_migrations()
+    backfill_post_prompt_response_blocks()
     bootstrap_admin()
 
 
@@ -125,6 +126,102 @@ def apply_non_destructive_migrations() -> None:
                         coalesce(response, '')
                     )
                 )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS post_prompt_response_blocks (
+                    id UUID PRIMARY KEY,
+                    post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                    position INTEGER NOT NULL,
+                    prompt TEXT NOT NULL,
+                    response TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_prompt_response_blocks_post_id ON post_prompt_response_blocks(post_id)"))
+        conn.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_post_prompt_response_blocks_post_id_position
+                ON post_prompt_response_blocks(post_id, position)
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'uq_post_prompt_response_blocks_post_position'
+                    ) THEN
+                        ALTER TABLE post_prompt_response_blocks
+                        ADD CONSTRAINT uq_post_prompt_response_blocks_post_position
+                        UNIQUE (post_id, position);
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'ck_post_prompt_response_blocks_position_positive'
+                    ) THEN
+                        ALTER TABLE post_prompt_response_blocks
+                        ADD CONSTRAINT ck_post_prompt_response_blocks_position_positive
+                        CHECK (position >= 1);
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'ck_post_prompt_response_blocks_prompt_not_blank'
+                    ) THEN
+                        ALTER TABLE post_prompt_response_blocks
+                        ADD CONSTRAINT ck_post_prompt_response_blocks_prompt_not_blank
+                        CHECK (length(btrim(prompt)) > 0);
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'ck_post_prompt_response_blocks_response_not_blank'
+                    ) THEN
+                        ALTER TABLE post_prompt_response_blocks
+                        ADD CONSTRAINT ck_post_prompt_response_blocks_response_not_blank
+                        CHECK (length(btrim(response)) > 0);
+                    END IF;
+                END $$;
                 """
             )
         )
@@ -306,6 +403,37 @@ def apply_non_destructive_migrations() -> None:
                 """
             )
         )
+
+
+def backfill_post_prompt_response_blocks() -> None:
+    with Session(engine) as session:
+        posts = session.exec(select(Post).order_by(Post.created_at.asc())).all()
+        all_blocks = session.exec(
+            select(PostPromptResponseBlock).order_by(
+                PostPromptResponseBlock.post_id.asc(),
+                PostPromptResponseBlock.position.asc(),
+            )
+        ).all()
+        has_block_post_ids = {block.post_id for block in all_blocks}
+
+        changed = False
+        for post in posts:
+            if post.id in has_block_post_ids:
+                continue
+            session.add(
+                PostPromptResponseBlock(
+                    post_id=post.id,
+                    position=1,
+                    prompt=post.prompt.strip() or post.prompt or "(empty prompt)",
+                    response=post.response.strip() or post.response or "(empty response)",
+                    created_at=utcnow(),
+                    updated_at=utcnow(),
+                )
+            )
+            changed = True
+
+        if changed:
+            session.commit()
 
 
 def bootstrap_admin() -> None:

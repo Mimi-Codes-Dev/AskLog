@@ -5,7 +5,17 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.models import AuditLog, CommentCooldown, CommentVote, Post, PostComment, PostVote, User, utcnow
+from app.models import (
+    AuditLog,
+    CommentCooldown,
+    CommentVote,
+    Post,
+    PostComment,
+    PostPromptResponseBlock,
+    PostVote,
+    User,
+    utcnow,
+)
 from app.rate_limit import LoginRateLimiter
 from app.security import hash_password
 
@@ -27,6 +37,7 @@ class FakeSession:
         self.users_by_id = {}
         self.posts = {}
         self.comments = {}
+        self.post_prompt_response_blocks = {}
         self.post_votes = {}
         self.comment_votes = {}
         self.comment_cooldowns = {}
@@ -57,6 +68,12 @@ class FakeSession:
         if "FROM post_comments" in text:
             comments = sorted(self.comments.values(), key=lambda item: item.created_at)
             return _ExecResult(comments)
+        if "FROM post_prompt_response_blocks" in text:
+            blocks = sorted(
+                self.post_prompt_response_blocks.values(),
+                key=lambda item: (item.post_id, item.position),
+            )
+            return _ExecResult(blocks)
         if "FROM post_votes" in text:
             votes = sorted(self.post_votes.values(), key=lambda item: item.created_at)
             return _ExecResult(votes)
@@ -77,6 +94,8 @@ class FakeSession:
             return self.posts.get(key)
         if model is PostComment:
             return self.comments.get(key)
+        if model is PostPromptResponseBlock:
+            return self.post_prompt_response_blocks.get(key)
         if model is PostVote:
             return self.post_votes.get(key)
         if model is CommentVote:
@@ -94,6 +113,8 @@ class FakeSession:
             self.posts[obj.id] = obj
         if isinstance(obj, PostComment):
             self.comments[obj.id] = obj
+        if isinstance(obj, PostPromptResponseBlock):
+            self.post_prompt_response_blocks[obj.id] = obj
         if isinstance(obj, PostVote):
             self.post_votes[obj.id] = obj
         if isinstance(obj, CommentVote):
@@ -114,6 +135,8 @@ class FakeSession:
             self.posts.pop(obj.id, None)
         if isinstance(obj, PostComment):
             self.comments.pop(obj.id, None)
+        if isinstance(obj, PostPromptResponseBlock):
+            self.post_prompt_response_blocks.pop(obj.id, None)
         if isinstance(obj, PostVote):
             self.post_votes.pop(obj.id, None)
         if isinstance(obj, CommentVote):
@@ -229,6 +252,60 @@ def test_new_success_writes_author_fields(client_ctx):
     assert created_posts
     assert created_posts[-1].author_user_id == current_user.id
     assert created_posts[-1].author_username == current_user.username
+    blocks = [obj for obj in fake_session.added if isinstance(obj, PostPromptResponseBlock)]
+    assert blocks
+    assert blocks[-1].position == 1
+    assert blocks[-1].prompt == "Prompt"
+    assert blocks[-1].response == "Response"
+
+
+def test_new_supports_multiple_prompt_response_pairs(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    current_user = _make_user("writer-many-pairs")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: current_user)
+
+    form = client.get("/new")
+    csrf_token = _extract_csrf_token(form.text)
+    response = client.post(
+        "/new",
+        data={
+            "title": "Title",
+            "prompt": ["Prompt A", "Prompt B"],
+            "response": ["Response A", "Response B"],
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    created_posts = [obj for obj in fake_session.added if isinstance(obj, Post)]
+    assert created_posts
+    created_post = created_posts[-1]
+    assert created_post.prompt == "Prompt A"
+    assert created_post.response == "Response A"
+    blocks = [
+        obj
+        for obj in fake_session.added
+        if isinstance(obj, PostPromptResponseBlock) and obj.post_id == created_post.id
+    ]
+    assert len(blocks) == 2
+    assert [block.position for block in blocks] == [1, 2]
+
+
+def test_new_rejects_zero_prompt_response_pairs(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    current_user = _make_user("writer-zero-pairs")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: current_user)
+
+    form = client.get("/new")
+    csrf_token = _extract_csrf_token(form.text)
+    response = client.post(
+        "/new",
+        data={"title": "Title", "csrf_token": csrf_token},
+    )
+
+    assert response.status_code == 400
+    assert "at least one prompt/response pair is required" in response.text
 
 
 @pytest.mark.parametrize(
@@ -567,6 +644,56 @@ def test_admin_can_edit_any_post(client_ctx):
     assert any(log.action == "post_edit" for log in fake_session.audit_logs)
 
 
+def test_edit_post_rewrites_prompt_response_blocks(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit-blocks", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="old-title",
+        prompt="old-prompt",
+        response="old-response",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="old-prompt",
+            response="old-response",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={
+            "title": "new-title",
+            "prompt": ["new-prompt-1", "new-prompt-2"],
+            "response": ["new-response-1", "new-response-2"],
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert post.prompt == "new-prompt-1"
+    assert post.response == "new-response-1"
+    blocks = sorted(
+        [block for block in fake_session.post_prompt_response_blocks.values() if block.post_id == post.id],
+        key=lambda block: block.position,
+    )
+    assert len(blocks) == 2
+    assert blocks[0].prompt == "new-prompt-1"
+    assert blocks[1].response == "new-response-2"
+
+
 def test_edit_post_requires_csrf_when_authenticated(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     writer = _make_user("writer-edit-own", role="writer")
@@ -615,6 +742,31 @@ def test_edit_post_rejects_missing_required_fields(client_ctx):
     assert post.title == "keep-title"
 
 
+def test_edit_post_rejects_zero_prompt_response_pairs(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit-zero", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="keep-title",
+        prompt="keep-prompt",
+        response="keep-response",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={"title": "new-title", "csrf_token": csrf_token},
+    )
+    assert response.status_code == 400
+    assert "at least one prompt/response pair is required" in response.text
+
+
 def test_post_edit_audit_contains_changed_fields(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     writer = _make_user("writer-audit-edit", role="writer")
@@ -655,7 +807,7 @@ def test_post_edit_audit_contains_changed_fields(client_ctx):
     details = edit_logs[-1].details
     assert details.get("actor_role") == "writer"
     assert details.get("post_title_before") == "before-title"
-    assert details.get("changed_fields") == "title,prompt,model,tags"
+    assert details.get("changed_fields") == "title,prompt_response_blocks,model,tags"
 
 
 def test_delete_confirm_redirects_to_login_when_unauthenticated(client_ctx):
@@ -717,6 +869,45 @@ def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
     assert "/static/vendor/katex/katex.min.css" in page.text
     assert "/static/vendor/katex/katex.min.js" in page.text
     assert "/static/vendor/katex/contrib/auto-render.min.js" in page.text
+
+
+def test_post_detail_renders_multiple_prompt_response_blocks(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(
+        title="multi",
+        prompt="legacy-prompt",
+        response="legacy-response",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="prompt-1",
+            response="response-1",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=2,
+            prompt="prompt-2",
+            response="response-2",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+
+    page = client.get(f"/post/{post.id}")
+    assert page.status_code == 200
+    assert "Prompt #1" in page.text
+    assert "Response #2" in page.text
+    assert 'data-copy-source="prompt-raw-2"' in page.text
+    assert 'data-copy-source="response-raw-2"' in page.text
 
 
 def test_comment_create_redirects_to_login_when_unauthenticated(client_ctx):

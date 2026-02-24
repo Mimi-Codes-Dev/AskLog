@@ -16,14 +16,40 @@
         <input id="title" name="title" value="{{ form_title }}" required />
       </div>
 
-      <div class="field">
-        <label for="prompt">Prompt</label>
-        <textarea id="prompt" name="prompt" required>{{ form_prompt }}</textarea>
-      </div>
-
-      <div class="field">
-        <label for="response">Response</label>
-        <textarea id="response" name="response" required>{{ form_response }}</textarea>
+      <div class="stack prompt-block-editor" data-post-block-editor data-max-blocks="{{ post_block_max }}">
+        <div class="section-head">
+          <h2>Prompt/Response Pairs</h2>
+          <button class="btn btn--secondary" type="button" data-add-block>Add Pair</button>
+        </div>
+        <p class="meta">At least 1 pair, up to {{ post_block_max }} pairs.</p>
+        <div class="stack" data-block-list>
+          {% for block in form_blocks %}
+            <article class="card stack" data-block-item>
+              <div class="field">
+                <label data-prompt-label for="prompt-{{ loop.index0 }}">Prompt {{ loop.index }}</label>
+                <textarea id="prompt-{{ loop.index0 }}" name="prompt" required>{{ block.prompt }}</textarea>
+              </div>
+              <div class="field">
+                <label data-response-label for="response-{{ loop.index0 }}">Response {{ loop.index }}</label>
+                <textarea id="response-{{ loop.index0 }}" name="response" required>{{ block.response }}</textarea>
+              </div>
+              <button class="btn btn--secondary" type="button" data-remove-block>Remove Pair</button>
+            </article>
+          {% endfor %}
+        </div>
+        <template data-block-template>
+          <article class="card stack" data-block-item>
+            <div class="field">
+              <label data-prompt-label>Prompt</label>
+              <textarea name="prompt" required></textarea>
+            </div>
+            <div class="field">
+              <label data-response-label>Response</label>
+              <textarea name="response" required></textarea>
+            </div>
+            <button class="btn btn--secondary" type="button" data-remove-block>Remove Pair</button>
+          </article>
+        </template>
       </div>
 
       <div class="field">
@@ -47,4 +73,7 @@
       </div>
     </form>
   </section>
+{% endblock %}
+{% block page_scripts %}
+  <script src="/static/js/post_form_blocks.js"></script>
 {% endblock %}

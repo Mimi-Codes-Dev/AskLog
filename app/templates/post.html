@@ -68,23 +68,37 @@
     {% endif %}
   </section>
 
-  <section class="page-section stack content-section">
-    <div class="section-head">
-      <h2>Prompt</h2>
-      <button type="button" class="btn btn--secondary copy-btn" data-copy-source="prompt-raw">Copy Prompt</button>
-    </div>
-    <div class="rendered-markdown">{{ prompt_html | safe }}</div>
-    <textarea id="prompt-raw" class="copy-source" hidden>{{ prompt_raw }}</textarea>
-  </section>
+  {% for block in content_blocks %}
+    <section class="page-section stack content-section">
+      <div class="section-head">
+        <h2>Prompt #{{ block.position }}</h2>
+        <button
+          type="button"
+          class="btn btn--secondary copy-btn"
+          data-copy-source="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}"
+        >
+          Copy Prompt
+        </button>
+      </div>
+      <div class="rendered-markdown">{{ block.prompt_html | safe }}</div>
+      <textarea id="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.prompt_raw }}</textarea>
+    </section>
 
-  <section class="page-section stack content-section">
-    <div class="section-head">
-      <h2>Response</h2>
-      <button type="button" class="btn btn--secondary copy-btn" data-copy-source="response-raw">Copy Response</button>
-    </div>
-    <div class="rendered-markdown">{{ response_html | safe }}</div>
-    <textarea id="response-raw" class="copy-source" hidden>{{ response_raw }}</textarea>
-  </section>
+    <section class="page-section stack content-section">
+      <div class="section-head">
+        <h2>Response #{{ block.position }}</h2>
+        <button
+          type="button"
+          class="btn btn--secondary copy-btn"
+          data-copy-source="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}"
+        >
+          Copy Response
+        </button>
+      </div>
+      <div class="rendered-markdown">{{ block.response_html | safe }}</div>
+      <textarea id="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.response_raw }}</textarea>
+    </section>
+  {% endfor %}
 
   <section id="comments" class="page-section stack comments-section">
     <div class="section-head comments-head">
