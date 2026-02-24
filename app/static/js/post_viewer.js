@@ -127,3 +127,33 @@ document.querySelectorAll(".rendered-markdown pre > code").forEach((codeEl) => {
   preEl.replaceWith(wrapper);
   wrapper.appendChild(preEl);
 });
+
+document.querySelectorAll(".comment-reply-toggle").forEach((button) => {
+  button.addEventListener("click", () => {
+    const targetId = button.getAttribute("data-reply-target");
+    if (!targetId) {
+      return;
+    }
+    const target = document.getElementById(targetId);
+    if (!target) {
+      return;
+    }
+    target.hidden = !target.hidden;
+  });
+});
+
+document.querySelectorAll(".comment-collapse-toggle").forEach((button) => {
+  button.addEventListener("click", () => {
+    const targetId = button.getAttribute("data-collapse-target");
+    if (!targetId) {
+      return;
+    }
+    const target = document.getElementById(targetId);
+    if (!target) {
+      return;
+    }
+    const willHide = !target.hidden;
+    target.hidden = willHide;
+    button.textContent = willHide ? "Expand Replies" : "Collapse Replies";
+  });
+});

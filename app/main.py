@@ -19,6 +19,8 @@ from app.models import (
     ALLOWED_ROLES,
     ROLE_OPTIONS,
     AuditLog,
+    CommentCooldown,
+    CommentVote,
     Post,
     PostComment,
     PostVote,
@@ -114,6 +116,8 @@ LOGIN_RATE_LIMITER = LoginRateLimiter(
 THEME_COOKIE_NAME = "asklog_theme"
 AUDIT_PAGE_SIZE = 20
 COMMENT_MAX_LENGTH = 2000
+COMMENT_COOLDOWN_SECONDS = 30
+COMMENT_SORT_OPTIONS = {"hot", "newest", "oldest"}
 
 
 @app.on_event("startup")
@@ -361,6 +365,21 @@ def can_delete_comment(user: User | None, comment: PostComment) -> bool:
     return user.role == "writer" and comment.author_user_id == user.id
 
 
+def normalize_comment_sort(sort_value: str | None) -> str:
+    clean = (sort_value or "").strip().lower()
+    if clean in COMMENT_SORT_OPTIONS:
+        return clean
+    return "hot"
+
+
+def build_post_detail_redirect_url(post_id: UUID, anchor: str, comment_sort: str) -> str:
+    base = f"/post/{post_id}"
+    clean_sort = normalize_comment_sort(comment_sort)
+    if clean_sort != "hot":
+        base = f"{base}?{urlencode({'comment_sort': clean_sort})}"
+    return f"{base}{anchor}"
+
+
 def get_post_comments(session: Session, post_id: UUID) -> list[PostComment]:
     all_comments = session.exec(select(PostComment).order_by(PostComment.created_at.asc())).all()
     return [comment for comment in all_comments if comment.post_id == post_id]
@@ -371,6 +390,26 @@ def get_post_votes(session: Session, post_id: UUID) -> list[PostVote]:
     return [vote for vote in all_votes if vote.post_id == post_id]
 
 
+def get_comment_votes(session: Session, comment_ids: set[UUID]) -> list[CommentVote]:
+    if not comment_ids:
+        return []
+    all_votes = session.exec(select(CommentVote).order_by(CommentVote.created_at.asc())).all()
+    return [vote for vote in all_votes if vote.comment_id in comment_ids]
+
+
+def get_comment_cooldown(
+    session: Session,
+    *,
+    user_id: UUID,
+    post_id: UUID,
+) -> CommentCooldown | None:
+    all_cooldowns = session.exec(select(CommentCooldown).order_by(CommentCooldown.last_commented_at.desc())).all()
+    for cooldown in all_cooldowns:
+        if cooldown.user_id == user_id and cooldown.post_id == post_id:
+            return cooldown
+    return None
+
+
 def render_post_detail_page(
     request: Request,
     session: Session,
@@ -379,19 +418,82 @@ def render_post_detail_page(
     *,
     status_code: int = 200,
     comment_error: str | None = None,
+    comment_sort: str = "hot",
 ):
     comments = get_post_comments(session, post.id)
-    comments_view = []
+    clean_comment_sort = normalize_comment_sort(comment_sort)
+
+    comment_ids = {comment.id for comment in comments}
+    comment_votes = get_comment_votes(session, comment_ids)
+    comment_vote_map: dict[UUID, dict[str, int]] = {
+        cid: {"up": 0, "down": 0} for cid in comment_ids
+    }
+    comment_my_vote: dict[UUID, int] = {cid: 0 for cid in comment_ids}
+    for vote in comment_votes:
+        if vote.vote == 1:
+            comment_vote_map[vote.comment_id]["up"] += 1
+        elif vote.vote == -1:
+            comment_vote_map[vote.comment_id]["down"] += 1
+        if current_user is not None and vote.user_id == current_user.id:
+            comment_my_vote[vote.comment_id] = vote.vote
+
+    comments_by_parent: dict[UUID, list[PostComment]] = {}
+    top_level_comments: list[PostComment] = []
     for comment in comments:
+        if comment.parent_comment_id is None:
+            top_level_comments.append(comment)
+        else:
+            comments_by_parent.setdefault(comment.parent_comment_id, []).append(comment)
+
+    def _top_comment_key(item: PostComment):
+        score = comment_vote_map[item.id]["up"] - comment_vote_map[item.id]["down"]
+        if clean_comment_sort == "newest":
+            return item.created_at
+        if clean_comment_sort == "oldest":
+            return item.created_at
+        return (score, item.created_at)
+
+    reverse = clean_comment_sort in {"hot", "newest"}
+    top_level_comments = sorted(top_level_comments, key=_top_comment_key, reverse=reverse)
+    for parent_id, children in comments_by_parent.items():
+        comments_by_parent[parent_id] = sorted(children, key=lambda item: item.created_at, reverse=False)
+
+    comments_view = []
+    for comment in top_level_comments:
         if comment.is_deleted:
             content_html = "<p>[deleted]</p>"
         else:
             content_html = render_markdown_safe(comment.content)
+        replies = []
+        for child in comments_by_parent.get(comment.id, []):
+            if child.is_deleted:
+                child_html = "<p>[deleted]</p>"
+            else:
+                child_html = render_markdown_safe(child.content)
+            child_vote = comment_vote_map[child.id]
+            replies.append(
+                {
+                    "comment": child,
+                    "content_html": child_html,
+                    "can_delete": (not child.is_deleted) and can_delete_comment(current_user, child),
+                    "vote_up_count": child_vote["up"],
+                    "vote_down_count": child_vote["down"],
+                    "vote_score": child_vote["up"] - child_vote["down"],
+                    "my_vote": comment_my_vote[child.id],
+                }
+            )
+
+        vote_counts = comment_vote_map[comment.id]
         comments_view.append(
             {
                 "comment": comment,
                 "content_html": content_html,
                 "can_delete": (not comment.is_deleted) and can_delete_comment(current_user, comment),
+                "vote_up_count": vote_counts["up"],
+                "vote_down_count": vote_counts["down"],
+                "vote_score": vote_counts["up"] - vote_counts["down"],
+                "my_vote": comment_my_vote[comment.id],
+                "replies": replies,
             }
         )
 
@@ -426,6 +528,7 @@ def render_post_detail_page(
             "comments": comments_view,
             "comment_error": comment_error,
             "comment_max_length": COMMENT_MAX_LENGTH,
+            "comment_sort": clean_comment_sort,
             "upvote_count": upvote_count,
             "downvote_count": downvote_count,
             "my_vote": my_vote,
@@ -703,12 +806,23 @@ def create_post(
 
 
 @app.get("/post/{post_id}")
-def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_session)):
+def post_detail(
+    post_id: UUID,
+    request: Request,
+    comment_sort: str = "hot",
+    session: Session = Depends(get_session),
+):
     post = session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
     current_user = get_optional_user(request, session)
-    return render_post_detail_page(request, session, post, current_user)
+    return render_post_detail_page(
+        request,
+        session,
+        post,
+        current_user,
+        comment_sort=comment_sort,
+    )
 
 
 @app.post("/post/{post_id}/comments")
@@ -716,6 +830,8 @@ def create_post_comment(
     post_id: UUID,
     request: Request,
     content: Annotated[str, Form(...)],
+    parent_comment_id: Annotated[str | None, Form()] = None,
+    comment_sort: Annotated[str, Form()] = "hot",
     csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
@@ -727,6 +843,7 @@ def create_post_comment(
     post = session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
+    clean_comment_sort = normalize_comment_sort(comment_sort)
 
     clean_content = content.strip()
     if not clean_content:
@@ -737,6 +854,7 @@ def create_post_comment(
             current_user,
             status_code=400,
             comment_error="comment content is required",
+            comment_sort=clean_comment_sort,
         )
     if len(clean_content) > COMMENT_MAX_LENGTH:
         return render_post_detail_page(
@@ -746,22 +864,78 @@ def create_post_comment(
             current_user,
             status_code=400,
             comment_error=f"comment is too long (max {COMMENT_MAX_LENGTH} characters)",
+            comment_sort=clean_comment_sort,
         )
+
+    parent_comment: PostComment | None = None
+    clean_parent_id = (parent_comment_id or "").strip()
+    if clean_parent_id:
+        try:
+            parent_uuid = UUID(clean_parent_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid parent comment id") from exc
+        parent_comment = session.get(PostComment, parent_uuid)
+        if parent_comment is None or parent_comment.post_id != post.id:
+            raise HTTPException(status_code=404, detail="Parent comment not found")
+        if parent_comment.parent_comment_id is not None:
+            raise HTTPException(status_code=400, detail="Only one reply level is allowed")
+        if parent_comment.is_deleted:
+            raise HTTPException(status_code=400, detail="Cannot reply to deleted comment")
+
+    now = utcnow()
+    cooldown = get_comment_cooldown(session, user_id=current_user.id, post_id=post.id)
+    if cooldown is not None:
+        elapsed = (now - cooldown.last_commented_at).total_seconds()
+        if elapsed < COMMENT_COOLDOWN_SECONDS:
+            remaining_seconds = int(COMMENT_COOLDOWN_SECONDS - elapsed)
+            add_audit_log(
+                session,
+                request,
+                action="comment_rate_limited",
+                result="denied",
+                actor_user=current_user,
+                target_type="post",
+                target_id=str(post.id),
+                details={
+                    "actor_role": current_user.role,
+                    "remaining_seconds": remaining_seconds,
+                },
+            )
+            session.commit()
+            return render_post_detail_page(
+                request,
+                session,
+                post,
+                current_user,
+                status_code=429,
+                comment_error=f"comment cooldown active, try again in {remaining_seconds}s",
+                comment_sort=clean_comment_sort,
+            )
 
     comment = PostComment(
         post_id=post.id,
+        parent_comment_id=parent_comment.id if parent_comment else None,
         author_user_id=current_user.id,
         author_username=current_user.username,
         content=clean_content,
         is_deleted=False,
-        created_at=utcnow(),
-        updated_at=utcnow(),
+        created_at=now,
+        updated_at=now,
     )
     session.add(comment)
+    if cooldown is None:
+        cooldown = CommentCooldown(
+            user_id=current_user.id,
+            post_id=post.id,
+            last_commented_at=now,
+        )
+    else:
+        cooldown.last_commented_at = now
+    session.add(cooldown)
     add_audit_log(
         session,
         request,
-        action="comment_create",
+        action="comment_reply_create" if parent_comment else "comment_create",
         result="success",
         actor_user=current_user,
         target_type="post_comment",
@@ -769,10 +943,14 @@ def create_post_comment(
         details={
             "actor_role": current_user.role,
             "post_id": str(post.id),
+            "parent_comment_id": str(parent_comment.id) if parent_comment else "",
         },
     )
     session.commit()
-    return RedirectResponse(url=f"/post/{post.id}#comments", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(
+        url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
 
 
 @app.post("/post/{post_id}/comments/{comment_id}/delete")
@@ -780,6 +958,7 @@ def delete_post_comment(
     post_id: UUID,
     comment_id: UUID,
     request: Request,
+    comment_sort: Annotated[str, Form()] = "hot",
     csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
@@ -791,6 +970,7 @@ def delete_post_comment(
     post = session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
+    clean_comment_sort = normalize_comment_sort(comment_sort)
 
     comment = session.get(PostComment, comment_id)
     if comment is None or comment.post_id != post.id:
@@ -798,7 +978,10 @@ def delete_post_comment(
     if not can_delete_comment(current_user, comment):
         raise HTTPException(status_code=403, detail="not allowed to delete this comment")
     if comment.is_deleted:
-        return RedirectResponse(url=f"/post/{post.id}#comments", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(
+            url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
     comment.is_deleted = True
     comment.content = ""
@@ -819,14 +1002,19 @@ def delete_post_comment(
         },
     )
     session.commit()
-    return RedirectResponse(url=f"/post/{post.id}#comments", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(
+        url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
 
 
-@app.post("/post/{post_id}/vote")
-def vote_post(
+@app.post("/post/{post_id}/comments/{comment_id}/vote")
+def vote_comment(
     post_id: UUID,
+    comment_id: UUID,
     request: Request,
     vote: Annotated[str, Form(...)],
+    comment_sort: Annotated[str, Form()] = "hot",
     csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
@@ -838,6 +1026,100 @@ def vote_post(
     post = session.get(Post, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
+    clean_comment_sort = normalize_comment_sort(comment_sort)
+
+    comment = session.get(PostComment, comment_id)
+    if comment is None or comment.post_id != post.id:
+        raise HTTPException(status_code=404, detail="Comment not found")
+
+    clean_vote = vote.strip().lower()
+    if clean_vote not in {"up", "down", "clear"}:
+        raise HTTPException(status_code=400, detail="Invalid vote action")
+
+    all_votes = session.exec(select(CommentVote).order_by(CommentVote.created_at.asc())).all()
+    existing_vote = next(
+        (item for item in all_votes if item.comment_id == comment.id and item.user_id == current_user.id),
+        None,
+    )
+    before_vote = existing_vote.vote if existing_vote else 0
+
+    if clean_vote == "clear":
+        if existing_vote is not None:
+            session.delete(existing_vote)
+        add_audit_log(
+            session,
+            request,
+            action="comment_vote_clear",
+            result="success",
+            actor_user=current_user,
+            target_type="post_comment",
+            target_id=str(comment.id),
+            details={
+                "actor_role": current_user.role,
+                "post_id": str(post.id),
+                "vote_before": before_vote,
+                "vote_after": 0,
+            },
+        )
+        session.commit()
+        return RedirectResponse(
+            url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+    after_vote = 1 if clean_vote == "up" else -1
+    if existing_vote is None:
+        existing_vote = CommentVote(
+            comment_id=comment.id,
+            user_id=current_user.id,
+            vote=after_vote,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    else:
+        existing_vote.vote = after_vote
+        existing_vote.updated_at = utcnow()
+    session.add(existing_vote)
+    add_audit_log(
+        session,
+        request,
+        action="comment_vote_set",
+        result="success",
+        actor_user=current_user,
+        target_type="post_comment",
+        target_id=str(comment.id),
+        details={
+            "actor_role": current_user.role,
+            "post_id": str(post.id),
+            "vote_before": before_vote,
+            "vote_after": after_vote,
+        },
+    )
+    session.commit()
+    return RedirectResponse(
+        url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
+
+
+@app.post("/post/{post_id}/vote")
+def vote_post(
+    post_id: UUID,
+    request: Request,
+    vote: Annotated[str, Form(...)],
+    comment_sort: Annotated[str, Form()] = "hot",
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    require_csrf_or_403(request, csrf_token)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    clean_comment_sort = normalize_comment_sort(comment_sort)
 
     clean_vote = vote.strip().lower()
     if clean_vote not in {"up", "down", "clear"}:
@@ -866,7 +1148,10 @@ def vote_post(
             },
         )
         session.commit()
-        return RedirectResponse(url=f"/post/{post.id}#votes", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(
+            url=build_post_detail_redirect_url(post.id, "#votes", clean_comment_sort),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
 
     after_vote = 1 if clean_vote == "up" else -1
     if existing_vote is None:
@@ -897,7 +1182,10 @@ def vote_post(
         },
     )
     session.commit()
-    return RedirectResponse(url=f"/post/{post.id}#votes", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(
+        url=build_post_detail_redirect_url(post.id, "#votes", clean_comment_sort),
+        status_code=status.HTTP_303_SEE_OTHER,
+    )
 
 
 @app.get("/post/{post_id}/edit")

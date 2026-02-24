@@ -148,6 +148,15 @@ class PostComment(SQLModel, table=True):
             index=True,
         ),
     )
+    parent_comment_id: UUID | None = Field(
+        default=None,
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("post_comments.id", ondelete="CASCADE"),
+            nullable=True,
+            index=True,
+        ),
+    )
     author_user_id: UUID | None = Field(
         default=None,
         sa_column=Column(
@@ -216,6 +225,82 @@ class PostVote(SQLModel, table=True):
         ),
     )
     updated_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+
+
+class CommentVote(SQLModel, table=True):
+    __tablename__ = "comment_votes"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "user_id", name="uq_comment_votes_comment_user"),
+        CheckConstraint("vote IN (-1, 1)", name="ck_comment_votes_vote"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    comment_id: UUID = Field(
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("post_comments.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+    )
+    user_id: UUID = Field(
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+    )
+    vote: int = Field(sa_column=Column(SmallInteger, nullable=False))
+    created_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+    updated_at: datetime = Field(
+        default_factory=utcnow,
+        sa_column=Column(
+            DateTime(timezone=True),
+            nullable=False,
+            server_default=func.now(),
+        ),
+    )
+
+
+class CommentCooldown(SQLModel, table=True):
+    __tablename__ = "comment_cooldowns"
+    __table_args__ = (
+        UniqueConstraint("user_id", "post_id", name="uq_comment_cooldowns_user_post"),
+    )
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
+    user_id: UUID = Field(
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("users.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+    )
+    post_id: UUID = Field(
+        sa_column=Column(
+            PGUUID(as_uuid=True),
+            ForeignKey("posts.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
+    )
+    last_commented_at: datetime = Field(
         default_factory=utcnow,
         sa_column=Column(
             DateTime(timezone=True),

@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.models import AuditLog, Post, PostComment, PostVote, User, utcnow
+from app.models import AuditLog, CommentCooldown, CommentVote, Post, PostComment, PostVote, User, utcnow
 from app.rate_limit import LoginRateLimiter
 from app.security import hash_password
 
@@ -26,7 +26,10 @@ class FakeSession:
         self.users_by_id = {}
         self.posts = {}
         self.comments = {}
-        self.votes = {}
+        self.post_votes = {}
+        self.comment_votes = {}
+        self.comment_cooldowns = {}
+        self.votes = self.post_votes
         self.audit_logs = []
         self.added = []
         self.commits = 0
@@ -54,8 +57,14 @@ class FakeSession:
             comments = sorted(self.comments.values(), key=lambda item: item.created_at)
             return _ExecResult(comments)
         if "FROM post_votes" in text:
-            votes = sorted(self.votes.values(), key=lambda item: item.created_at)
+            votes = sorted(self.post_votes.values(), key=lambda item: item.created_at)
             return _ExecResult(votes)
+        if "FROM comment_votes" in text:
+            votes = sorted(self.comment_votes.values(), key=lambda item: item.created_at)
+            return _ExecResult(votes)
+        if "FROM comment_cooldowns" in text:
+            rows = sorted(self.comment_cooldowns.values(), key=lambda item: item.last_commented_at, reverse=True)
+            return _ExecResult(rows)
         if "FROM posts" in text:
             return _ExecResult(list(self.posts.values()))
         return _ExecResult([])
@@ -68,7 +77,11 @@ class FakeSession:
         if model is PostComment:
             return self.comments.get(key)
         if model is PostVote:
-            return self.votes.get(key)
+            return self.post_votes.get(key)
+        if model is CommentVote:
+            return self.comment_votes.get(key)
+        if model is CommentCooldown:
+            return self.comment_cooldowns.get(key)
         return None
 
     def add(self, obj):
@@ -81,7 +94,11 @@ class FakeSession:
         if isinstance(obj, PostComment):
             self.comments[obj.id] = obj
         if isinstance(obj, PostVote):
-            self.votes[obj.id] = obj
+            self.post_votes[obj.id] = obj
+        if isinstance(obj, CommentVote):
+            self.comment_votes[obj.id] = obj
+        if isinstance(obj, CommentCooldown):
+            self.comment_cooldowns[obj.id] = obj
         if isinstance(obj, AuditLog):
             self.audit_logs.append(obj)
 
@@ -97,7 +114,11 @@ class FakeSession:
         if isinstance(obj, PostComment):
             self.comments.pop(obj.id, None)
         if isinstance(obj, PostVote):
-            self.votes.pop(obj.id, None)
+            self.post_votes.pop(obj.id, None)
+        if isinstance(obj, CommentVote):
+            self.comment_votes.pop(obj.id, None)
+        if isinstance(obj, CommentCooldown):
+            self.comment_cooldowns.pop(obj.id, None)
 
 
 def _extract_csrf_token(html: str) -> str:
@@ -794,6 +815,212 @@ def test_comment_delete_requires_owner_or_admin(client_ctx):
     )
     assert allowed.status_code == 303
     assert comment.is_deleted is True
+
+
+def test_comment_reply_supports_one_level_and_rejects_nested_reply(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    author = _make_user("comment-root")
+    replier = _make_user("comment-replier")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    root_comment = PostComment(
+        post_id=post.id,
+        author_user_id=author.id,
+        author_username=author.username,
+        content="root",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(root_comment)
+
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: replier)
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    reply_resp = client.post(
+        f"/post/{post.id}/comments",
+        data={"content": "reply", "parent_comment_id": str(root_comment.id), "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert reply_resp.status_code == 303
+    assert "comment_sort" not in reply_resp.headers["location"]
+
+    replies = [c for c in fake_session.comments.values() if c.parent_comment_id == root_comment.id]
+    assert len(replies) == 1
+    child = replies[0]
+
+    nested_resp = client.post(
+        f"/post/{post.id}/comments",
+        data={"content": "nested", "parent_comment_id": str(child.id), "csrf_token": csrf_token},
+    )
+    assert nested_resp.status_code == 400
+
+
+def test_comment_vote_switch_and_clear(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    voter = _make_user("comment-voter")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    comment = PostComment(
+        post_id=post.id,
+        author_user_id=voter.id,
+        author_username=voter.username,
+        content="hello",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(comment)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: voter)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+
+    up = client.post(
+        f"/post/{post.id}/comments/{comment.id}/vote",
+        data={"vote": "up", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert up.status_code == 303
+    assert len(fake_session.comment_votes) == 1
+    vote_obj = list(fake_session.comment_votes.values())[0]
+    assert vote_obj.vote == 1
+
+    down = client.post(
+        f"/post/{post.id}/comments/{comment.id}/vote",
+        data={"vote": "down", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert down.status_code == 303
+    assert len(fake_session.comment_votes) == 1
+    vote_obj = list(fake_session.comment_votes.values())[0]
+    assert vote_obj.vote == -1
+
+    clear = client.post(
+        f"/post/{post.id}/comments/{comment.id}/vote",
+        data={"vote": "clear", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert clear.status_code == 303
+    assert len(fake_session.comment_votes) == 0
+
+    actions = [log.action for log in fake_session.audit_logs]
+    assert "comment_vote_set" in actions
+    assert "comment_vote_clear" in actions
+
+
+def test_comment_sort_hot_orders_by_score(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    owner = _make_user("comment-order-owner")
+    voter_a = _make_user("comment-order-a")
+    voter_b = _make_user("comment-order-b")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    c1 = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="comment-one",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    c2 = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="comment-two",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(c1)
+    fake_session.add(c2)
+    fake_session.add(
+        CommentVote(
+            comment_id=c1.id,
+            user_id=voter_a.id,
+            vote=1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    fake_session.add(
+        CommentVote(
+            comment_id=c2.id,
+            user_id=voter_a.id,
+            vote=-1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    fake_session.add(
+        CommentVote(
+            comment_id=c1.id,
+            user_id=voter_b.id,
+            vote=1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: owner)
+
+    hot_page = client.get(f"/post/{post.id}?comment_sort=hot")
+    assert hot_page.status_code == 200
+    assert hot_page.text.find("comment-one") < hot_page.text.find("comment-two")
+
+
+def test_comment_create_applies_cooldown(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("cooldown-user")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    first = client.post(
+        f"/post/{post.id}/comments",
+        data={"content": "first", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert first.status_code == 303
+
+    second = client.post(
+        f"/post/{post.id}/comments",
+        data={"content": "second", "csrf_token": csrf_token},
+    )
+    assert second.status_code == 429
+    assert "cooldown active" in second.text
+    assert any(log.action == "comment_rate_limited" for log in fake_session.audit_logs)
+
+
+def test_comment_sort_parameter_is_preserved_after_comment_vote(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    voter = _make_user("sort-keeper")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    comment = PostComment(
+        post_id=post.id,
+        author_user_id=voter.id,
+        author_username=voter.username,
+        content="hello",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(comment)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: voter)
+
+    page = client.get(f"/post/{post.id}?comment_sort=newest")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/comments/{comment.id}/vote",
+        data={"vote": "up", "comment_sort": "newest", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/post/{post.id}?comment_sort=newest#comments"
 
 
 def test_vote_requires_login_and_csrf(client_ctx):

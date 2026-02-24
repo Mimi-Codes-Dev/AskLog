@@ -46,16 +46,19 @@
       <div class="vote-actions">
         <form method="post" action="/post/{{ post.id }}/vote">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
           <input type="hidden" name="vote" value="up" />
           <button class="btn {{ 'btn--primary' if my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
         </form>
         <form method="post" action="/post/{{ post.id }}/vote">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
           <input type="hidden" name="vote" value="down" />
           <button class="btn {{ 'btn--danger' if my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
         </form>
         <form method="post" action="/post/{{ post.id }}/vote">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
           <input type="hidden" name="vote" value="clear" />
           <button class="btn btn--secondary" type="submit">Clear</button>
         </form>
@@ -84,8 +87,16 @@
   </section>
 
   <section id="comments" class="page-section stack comments-section">
-    <div class="section-head">
+    <div class="section-head comments-head">
       <h2>Comments</h2>
+      <form class="comment-sort-form" method="get" action="/post/{{ post.id }}">
+        <label for="comment-sort">Sort</label>
+        <select id="comment-sort" name="comment_sort" onchange="this.form.submit()">
+          <option value="hot" {% if comment_sort == "hot" %}selected{% endif %}>Hot</option>
+          <option value="newest" {% if comment_sort == "newest" %}selected{% endif %}>Newest</option>
+          <option value="oldest" {% if comment_sort == "oldest" %}selected{% endif %}>Oldest</option>
+        </select>
+      </form>
     </div>
     {% if current_user %}
       {% if comment_error %}
@@ -94,6 +105,7 @@
       <article class="card stack">
         <form class="form" method="post" action="/post/{{ post.id }}/comments">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
           <div class="field">
             <label for="comment-content">Add comment</label>
             <textarea id="comment-content" name="content" maxlength="{{ comment_max_length }}" required></textarea>
@@ -109,7 +121,7 @@
     {% if comments %}
       <div class="stack comment-list">
         {% for item in comments %}
-          <article class="card stack comment-card">
+          <article class="card stack comment-card" id="comment-{{ item.comment.id }}">
             <div class="card-head">
               <strong>{{ item.comment.author_username or "unknown" }}</strong>
               <span class="meta">
@@ -117,11 +129,128 @@
               </span>
             </div>
             <div class="rendered-markdown">{{ item.content_html | safe }}</div>
-            {% if item.can_delete %}
-              <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/delete">
+            <div class="comment-vote-stats meta">
+              Score {{ item.vote_score }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
+            </div>
+            <div class="comment-actions">
+              {% if current_user and not item.comment.is_deleted %}
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <input type="hidden" name="vote" value="up" />
+                  <button class="btn {{ 'btn--primary' if item.my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+                </form>
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <input type="hidden" name="vote" value="down" />
+                  <button class="btn {{ 'btn--danger' if item.my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+                </form>
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <input type="hidden" name="vote" value="clear" />
+                  <button class="btn btn--secondary" type="submit">Clear</button>
+                </form>
+                <button
+                  class="btn btn--secondary comment-reply-toggle"
+                  type="button"
+                  data-reply-target="reply-form-{{ item.comment.id }}"
+                >
+                  Reply
+                </button>
+              {% endif %}
+              {% if item.replies %}
+                <button
+                  class="btn btn--secondary comment-collapse-toggle"
+                  type="button"
+                  data-collapse-target="reply-list-{{ item.comment.id }}"
+                >
+                  Collapse Replies
+                </button>
+              {% endif %}
+              {% if item.can_delete %}
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/delete">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <button class="btn btn--danger" type="submit">Delete Comment</button>
+                </form>
+              {% endif %}
+            </div>
+
+            {% if current_user and not item.comment.is_deleted %}
+              <form id="reply-form-{{ item.comment.id }}" class="form comment-reply-form" method="post" action="/post/{{ post.id }}/comments" hidden>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button class="btn btn--danger" type="submit">Delete Comment</button>
+                <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                <input type="hidden" name="parent_comment_id" value="{{ item.comment.id }}" />
+                <div class="field">
+                  <label for="reply-content-{{ item.comment.id }}">Reply</label>
+                  <textarea
+                    id="reply-content-{{ item.comment.id }}"
+                    name="content"
+                    maxlength="{{ comment_max_length }}"
+                    required
+                  ></textarea>
+                </div>
+                <div class="button-row">
+                  <button class="btn btn--primary" type="submit">Post Reply</button>
+                  <button
+                    class="btn btn--secondary comment-reply-toggle"
+                    type="button"
+                    data-reply-target="reply-form-{{ item.comment.id }}"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </form>
+            {% endif %}
+
+            {% if item.replies %}
+              <div id="reply-list-{{ item.comment.id }}" class="stack comment-reply-list">
+                {% for reply in item.replies %}
+                  <article class="card stack comment-reply-card" id="comment-{{ reply.comment.id }}">
+                    <div class="card-head">
+                      <strong>{{ reply.comment.author_username or "unknown" }}</strong>
+                      <span class="meta">
+                        <time data-localize="datetime" datetime="{{ reply.comment.created_at.isoformat() }}">{{ reply.comment.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+                      </span>
+                    </div>
+                    <div class="rendered-markdown">{{ reply.content_html | safe }}</div>
+                    <div class="comment-vote-stats meta">
+                      Score {{ reply.vote_score }} (↑{{ reply.vote_up_count }} / ↓{{ reply.vote_down_count }})
+                    </div>
+                    <div class="comment-actions">
+                      {% if current_user and not reply.comment.is_deleted %}
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <input type="hidden" name="vote" value="up" />
+                          <button class="btn {{ 'btn--primary' if reply.my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+                        </form>
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <input type="hidden" name="vote" value="down" />
+                          <button class="btn {{ 'btn--danger' if reply.my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+                        </form>
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <input type="hidden" name="vote" value="clear" />
+                          <button class="btn btn--secondary" type="submit">Clear</button>
+                        </form>
+                      {% endif %}
+                      {% if reply.can_delete %}
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/delete">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <button class="btn btn--danger" type="submit">Delete Comment</button>
+                        </form>
+                      {% endif %}
+                    </div>
+                  </article>
+                {% endfor %}
+              </div>
             {% endif %}
           </article>
         {% endfor %}

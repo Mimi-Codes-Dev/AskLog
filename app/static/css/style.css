@@ -942,6 +942,21 @@ select:focus {
   gap: var(--space-3);
 }
 
+.comments-head {
+  align-items: end;
+}
+
+.comment-sort-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.comment-sort-form select {
+  width: auto;
+  min-width: 8rem;
+}
+
 .vote-stats {
   display: flex;
   gap: var(--space-2);
@@ -960,6 +975,34 @@ select:focus {
 
 .comment-card {
   gap: var(--space-3);
+}
+
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.comment-actions .btn {
+  width: auto;
+}
+
+.comment-vote-stats {
+  margin: 0;
+}
+
+.comment-reply-form {
+  border-top: 1px dashed var(--color-border);
+  padding-top: var(--space-3);
+}
+
+.comment-reply-list {
+  border-left: 3px solid var(--color-border);
+  padding-left: var(--space-3);
+}
+
+.comment-reply-card {
+  background: var(--color-surface-muted);
 }
 
 .delete-card {

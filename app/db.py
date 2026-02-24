@@ -134,6 +134,7 @@ def apply_non_destructive_migrations() -> None:
                 CREATE TABLE IF NOT EXISTS post_comments (
                     id UUID PRIMARY KEY,
                     post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                    parent_comment_id UUID NULL REFERENCES post_comments(id) ON DELETE CASCADE,
                     author_user_id UUID NULL REFERENCES users(id) ON DELETE SET NULL,
                     author_username VARCHAR NULL,
                     content TEXT NOT NULL,
@@ -145,8 +146,30 @@ def apply_non_destructive_migrations() -> None:
             )
         )
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_post_id ON post_comments(post_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_parent_comment_id ON post_comments(parent_comment_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_author_user_id ON post_comments(author_user_id)"))
         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_created_at ON post_comments(created_at)"))
+        conn.execute(text("ALTER TABLE post_comments ADD COLUMN IF NOT EXISTS parent_comment_id UUID NULL"))
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'fk_post_comments_parent_comment_id'
+                    ) THEN
+                        ALTER TABLE post_comments
+                        ADD CONSTRAINT fk_post_comments_parent_comment_id
+                        FOREIGN KEY (parent_comment_id)
+                        REFERENCES post_comments(id)
+                        ON DELETE CASCADE;
+                    END IF;
+                END $$;
+                """
+            )
+        )
         conn.execute(
             text(
                 """
@@ -158,6 +181,90 @@ def apply_non_destructive_migrations() -> None:
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS comment_votes (
+                    id UUID PRIMARY KEY,
+                    comment_id UUID NOT NULL REFERENCES post_comments(id) ON DELETE CASCADE,
+                    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    vote SMALLINT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_comment_votes_comment_id ON comment_votes(comment_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_comment_votes_user_id ON comment_votes(user_id)"))
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'uq_comment_votes_comment_user'
+                    ) THEN
+                        ALTER TABLE comment_votes
+                        ADD CONSTRAINT uq_comment_votes_comment_user
+                        UNIQUE (comment_id, user_id);
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'ck_comment_votes_vote'
+                    ) THEN
+                        ALTER TABLE comment_votes
+                        ADD CONSTRAINT ck_comment_votes_vote
+                        CHECK (vote IN (-1, 1));
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS comment_cooldowns (
+                    id UUID PRIMARY KEY,
+                    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                    last_commented_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_comment_cooldowns_user_id ON comment_cooldowns(user_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_comment_cooldowns_post_id ON comment_cooldowns(post_id)"))
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'uq_comment_cooldowns_user_post'
+                    ) THEN
+                        ALTER TABLE comment_cooldowns
+                        ADD CONSTRAINT uq_comment_cooldowns_user_post
+                        UNIQUE (user_id, post_id);
+                    END IF;
+                END $$;
                 """
             )
         )
