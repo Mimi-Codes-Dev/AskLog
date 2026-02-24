@@ -668,26 +668,23 @@ select:focus {
   scroll-margin-top: 5.5rem;
 }
 
-.post-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem;
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.post-main {
-  min-width: 0;
-}
-
-.post-main > .page-section:first-child {
-  margin-top: 0;
-}
-
 .post-toc {
-  position: sticky;
-  top: var(--space-4);
   padding: var(--space-4);
   gap: var(--space-3);
+}
+
+.post-toc--floating {
+  position: fixed;
+  top: clamp(5.5rem, 10vh, 7.5rem);
+  right: clamp(1rem, 4vw, 3rem);
+  width: clamp(15rem, 18vw, 18rem);
+  max-height: calc(100vh - clamp(6rem, 12vh, 8rem));
+  overflow-y: auto;
+  z-index: 20;
+}
+
+.post-toc--hidden {
+  display: none !important;
 }
 
 .post-toc-list {
@@ -1091,14 +1088,6 @@ select:focus {
 }
 
 @media (max-width: 1024px) {
-  .post-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .post-toc {
-    display: none;
-  }
-
   .site-nav {
     align-items: flex-start;
   }
@@ -1134,6 +1123,12 @@ select:focus {
 
   .nav-user {
     overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 1360px) {
+  .post-toc--floating {
+    display: none;
   }
 }
 

@@ -113,6 +113,41 @@ function initPostSectionNav() {
     return;
   }
 
+  const mainContent = document.querySelector(".site-main");
+  const minGap = 24;
+  const updateFloatingTocVisibility = () => {
+    if (!mainContent) {
+      return;
+    }
+    if (window.innerWidth < 1360) {
+      toc.classList.remove("post-toc--hidden");
+      return;
+    }
+    toc.classList.remove("post-toc--hidden");
+    if (window.getComputedStyle(toc).display === "none") {
+      return;
+    }
+    const mainRect = mainContent.getBoundingClientRect();
+    const tocRect = toc.getBoundingClientRect();
+    const isOverlapping = tocRect.left < (mainRect.right + minGap);
+    toc.classList.toggle("post-toc--hidden", isOverlapping);
+  };
+
+  let resizeRafId = 0;
+  const onViewportChange = () => {
+    if (resizeRafId) {
+      window.cancelAnimationFrame(resizeRafId);
+    }
+    resizeRafId = window.requestAnimationFrame(() => {
+      updateFloatingTocVisibility();
+      resizeRafId = 0;
+    });
+  };
+
+  window.addEventListener("resize", onViewportChange);
+  window.addEventListener("orientationchange", onViewportChange);
+  updateFloatingTocVisibility();
+
   let activeId = "";
   const setActive = (id) => {
     if (!id || id === activeId || !sectionMap.has(id)) {

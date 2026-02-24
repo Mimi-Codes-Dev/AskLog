@@ -34,9 +34,7 @@
     {% endif %}
   </section>
 
-  <div class="post-layout">
-    <div class="post-main">
-      <section id="votes" class="page-section stack interaction-section">
+  <section id="votes" class="page-section stack interaction-section">
         <div class="section-head">
           <h2>Votes</h2>
         </div>
@@ -102,7 +100,7 @@
         </section>
       {% endfor %}
 
-      <section id="comments" class="page-section stack comments-section">
+  <section id="comments" class="page-section stack comments-section">
     <div class="section-head comments-head">
       <h2>Comments</h2>
       <form class="comment-sort-form" method="get" action="/post/{{ post.id }}">
@@ -277,23 +275,21 @@
     {% else %}
       <p class="empty">No comments yet.</p>
     {% endif %}
-      </section>
-    </div>
+  </section>
 
-    <aside class="post-toc card stack" aria-label="Post section navigation">
-      <h2 class="section-title">On This Page</h2>
-      <nav>
-        <ul class="post-toc-list">
-          <li><a class="post-toc-link" href="#votes">Votes</a></li>
-          {% for block in content_blocks %}
-            <li><a class="post-toc-link" href="#prompt-{{ block.position }}">{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</a></li>
-            <li><a class="post-toc-link" href="#response-{{ block.position }}">{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</a></li>
-          {% endfor %}
-          <li><a class="post-toc-link" href="#comments">Comments</a></li>
-        </ul>
-      </nav>
-    </aside>
-  </div>
+  <aside class="post-toc post-toc--floating card stack" aria-label="Post section navigation">
+    <h2 class="section-title">On This Page</h2>
+    <nav>
+      <ul class="post-toc-list">
+        <li><a class="post-toc-link" href="#votes">Votes</a></li>
+        {% for block in content_blocks %}
+          <li><a class="post-toc-link" href="#prompt-{{ block.position }}">{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</a></li>
+          <li><a class="post-toc-link" href="#response-{{ block.position }}">{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</a></li>
+        {% endfor %}
+        <li><a class="post-toc-link" href="#comments">Comments</a></li>
+      </ul>
+    </nav>
+  </aside>
 {% endblock %}
 {% block page_scripts %}
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
