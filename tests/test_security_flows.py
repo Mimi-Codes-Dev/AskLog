@@ -62,8 +62,19 @@ class FakeSession:
         text = str(statement)
         text_lower = text.lower()
         self.exec_statements.append(text)
-        if "count(" in text_lower and "from posts" in text_lower:
+        is_posts_count_query = (
+            re.search(r"select\s+count\(", text_lower) is not None
+            and re.search(r"from\s+posts\b", text_lower) is not None
+            and re.search(r"select\s+posts\.", text_lower) is None
+        )
+        if is_posts_count_query:
             return _ExecResult([len(self.posts)])
+        is_posts_row_query = (
+            re.search(r"select\s+posts\.", text_lower) is not None
+            and re.search(r"from\s+posts\b", text_lower) is not None
+        )
+        if is_posts_row_query:
+            return _ExecResult(list(self.posts.values()))
         if "FROM users" in text and "users.username" in text:
             username = self._extract_username(statement)
             user = self.users_by_username.get(username)
@@ -406,6 +417,79 @@ def test_search_sql_includes_block_rank_expression(client_ctx):
     assert "@@" in combined_sql
     assert "post_prompt_response_blocks.prompt ilike" not in combined_sql
     assert "post_prompt_response_blocks.response ilike" not in combined_sql
+
+
+def test_index_sort_defaults_to_latest(client_ctx):
+    client, _, _, _ = client_ctx
+    page = client.get("/")
+    assert page.status_code == 200
+    assert '<option value="latest" selected>' in page.text
+
+
+def test_index_sort_invalid_query_falls_back_to_latest(client_ctx):
+    client, _, _, _ = client_ctx
+    page = client.get("/?sort=invalid-sort")
+    assert page.status_code == 200
+    assert '<option value="latest" selected>' in page.text
+
+
+def test_index_pagination_preserves_sort_param(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    for idx in range(11):
+        fake_session.add(Post(title=f"post-{idx}", created_at=utcnow(), updated_at=utcnow()))
+
+    page = client.get("/?sort=hot")
+    assert page.status_code == 200
+    assert "page=2" in page.text
+    assert "sort=hot" in page.text
+
+
+def test_index_hot_sort_sql_uses_post_votes_aggregation(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    fake_session.add(Post(title="hot-sort-target", created_at=utcnow(), updated_at=utcnow()))
+
+    page = client.get("/?sort=hot")
+    assert page.status_code == 200
+    combined_sql = "\n".join(fake_session.exec_statements).lower()
+    assert "from post_votes" in combined_sql
+    assert "sum(post_votes.vote)" in combined_sql
+
+
+def test_index_comments_sort_sql_uses_non_deleted_comment_count(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    fake_session.add(Post(title="comments-sort-target", created_at=utcnow(), updated_at=utcnow()))
+
+    page = client.get("/?sort=comments")
+    assert page.status_code == 200
+    combined_sql = "\n".join(fake_session.exec_statements).lower()
+    assert "from post_comments" in combined_sql
+    assert "count(*)" in combined_sql
+    assert "post_comments.is_deleted" in combined_sql
+
+
+def test_index_search_keeps_relevance_sort_even_with_sort_param(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(title="search-sort-target", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="needle token",
+            response="response content",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+
+    page = client.get("/?q=needle&sort=comments")
+    assert page.status_code == 200
+    assert "Search results are sorted by relevance." in page.text
+    combined_sql = "\n".join(fake_session.exec_statements).lower()
+    assert "websearch_to_tsquery" in combined_sql
+    assert "sum(ts_rank" in combined_sql
+    assert "from post_votes" not in combined_sql
+    assert "from post_comments" not in combined_sql
 
 
 def test_post_detail_queries_use_post_scoped_filters(client_ctx):

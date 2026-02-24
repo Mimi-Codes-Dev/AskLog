@@ -6,20 +6,35 @@
       <h1 class="page-title">AskLog</h1>
       <p class="lead-inline">A clean archive for AI prompt and response write-ups.</p>
     </div>
-    <form class="search-form" method="get" action="/">
-      <label class="sr-only" for="search-input">Search posts</label>
-      <input
-        id="search-input"
-        name="q"
-        type="search"
-        placeholder="Search title, tags, prompt, response"
-        value="{{ q }}"
-      />
-      <button class="btn btn--primary" type="submit">Search</button>
+    <div class="index-tools">
+      <form class="search-form" method="get" action="/">
+        <label class="sr-only" for="search-input">Search posts</label>
+        <input
+          id="search-input"
+          name="q"
+          type="search"
+          placeholder="Search title, tags, prompt, response"
+          value="{{ q }}"
+        />
+        <button class="btn btn--primary" type="submit">Search</button>
+        {% if is_search %}
+          <a class="btn btn--secondary" href="/">Clear</a>
+        {% endif %}
+      </form>
       {% if is_search %}
-        <a class="btn btn--secondary" href="/">Clear</a>
+        <p class="meta index-sort-note">Search results are sorted by relevance.</p>
+      {% else %}
+        <form class="comment-sort-form" method="get" action="/">
+          <label for="post-sort">Sort</label>
+          <select id="post-sort" name="sort">
+            {% for value, label in sort_options %}
+              <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn--secondary" type="submit">Apply</button>
+        </form>
       {% endif %}
-    </form>
+    </div>
   </section>
   {% if posts %}
     <section class="stack">

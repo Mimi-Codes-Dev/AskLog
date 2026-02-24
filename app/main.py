@@ -120,6 +120,7 @@ AUDIT_PAGE_SIZE = 20
 COMMENT_MAX_LENGTH = 2000
 COMMENT_COOLDOWN_SECONDS = 30
 COMMENT_SORT_OPTIONS = {"hot", "newest", "oldest"}
+POST_SORT_OPTIONS = {"latest", "hot", "comments"}
 POST_CONTENT_BLOCK_MAX = 10
 
 
@@ -410,6 +411,13 @@ def normalize_comment_sort(sort_value: str | None) -> str:
     if clean in COMMENT_SORT_OPTIONS:
         return clean
     return "hot"
+
+
+def normalize_post_sort(sort_value: str | None) -> str:
+    clean = (sort_value or "").strip().lower()
+    if clean in POST_SORT_OPTIONS:
+        return clean
+    return "latest"
 
 
 def build_post_detail_redirect_url(post_id: UUID, anchor: str, comment_sort: str) -> str:
@@ -806,11 +814,13 @@ def render_admin_audit_page(
 def index(
     request: Request,
     q: str | None = None,
+    sort: str | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     session: Session = Depends(get_session),
 ):
     page_size = 10
     search_query = (q or "").strip()
+    clean_sort = normalize_post_sort(sort)
     search_vector = func.to_tsvector(
         "simple",
         func.concat(
@@ -866,7 +876,32 @@ def index(
         )
     else:
         total_posts = session.exec(select(func.count()).select_from(Post)).one()
-        posts_query = select(Post).order_by(desc(Post.created_at)).offset((page - 1) * page_size).limit(page_size)
+        hot_score_expr = (
+            select(func.coalesce(func.sum(PostVote.vote), 0))
+            .where(PostVote.post_id == Post.id)
+            .scalar_subquery()
+        )
+        comment_count_expr = (
+            select(func.count())
+            .where(PostComment.post_id == Post.id, PostComment.is_deleted.is_(False))
+            .scalar_subquery()
+        )
+        if clean_sort == "hot":
+            posts_query = (
+                select(Post)
+                .order_by(desc(hot_score_expr), desc(Post.created_at))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        elif clean_sort == "comments":
+            posts_query = (
+                select(Post)
+                .order_by(desc(comment_count_expr), desc(Post.created_at))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        else:
+            posts_query = select(Post).order_by(desc(Post.created_at)).offset((page - 1) * page_size).limit(page_size)
 
     offset = (page - 1) * page_size
 
@@ -880,6 +915,9 @@ def index(
     if search_query:
         prev_params["q"] = search_query
         next_params["q"] = search_query
+    else:
+        prev_params["sort"] = clean_sort
+        next_params["sort"] = clean_sort
     prev_url = f"/?{urlencode(prev_params)}" if page > 1 else None
     next_url = f"/?{urlencode(next_params)}" if page < total_pages else None
 
@@ -890,6 +928,12 @@ def index(
         {
             "posts": posts,
             "q": search_query,
+            "sort": clean_sort,
+            "sort_options": [
+                ("latest", "Latest"),
+                ("hot", "Hot"),
+                ("comments", "Most Commented"),
+            ],
             "is_search": bool(search_query),
             "total_posts": total_posts,
             "page": page,
