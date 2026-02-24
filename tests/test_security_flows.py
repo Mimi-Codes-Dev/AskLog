@@ -220,17 +220,29 @@ def test_admin_dashboard_requires_admin_role(client_ctx):
     assert response.status_code == 403
 
 
-def test_admin_users_route_redirects_to_admin_dashboard(client_ctx):
+def test_admin_users_page_is_accessible_for_admin(client_ctx):
     client, _, app_main, monkeypatch = client_ctx
-    admin = _make_user("admin-redirect", role="admin")
+    admin = _make_user("admin-users", role="admin")
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
 
-    response = client.get("/admin/users", follow_redirects=False)
-    assert response.status_code == 303
-    assert response.headers["location"] == "/admin"
+    response = client.get("/admin/users")
+    assert response.status_code == 200
+    assert "User Management" in response.text
 
 
-def test_admin_dashboard_renders_audit_logs_and_supports_filters(client_ctx):
+def test_admin_dashboard_shows_entry_links(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-dashboard", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get("/admin")
+    assert page.status_code == 200
+    assert "Admin Dashboard" in page.text
+    assert 'href="/admin/users"' in page.text
+    assert 'href="/admin/audit"' in page.text
+
+
+def test_admin_audit_page_renders_logs_and_supports_filters(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     admin = _make_user("admin-audit", role="admin")
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
@@ -264,15 +276,15 @@ def test_admin_dashboard_renders_audit_logs_and_supports_filters(client_ctx):
         )
     )
 
-    page = client.get("/admin")
+    page = client.get("/admin/audit")
     assert page.status_code == 200
-    assert "Admin Dashboard" in page.text
+    assert "Audit Logs" in page.text
     assert "Audit Logs" in page.text
     assert "<details" in page.text
     assert "post_edit" in page.text
     assert "login_success" in page.text
 
-    filtered = client.get("/admin?audit_action=post_edit")
+    filtered = client.get("/admin/audit?audit_action=post_edit")
     assert filtered.status_code == 200
     assert "post_edit" in filtered.text
     assert "<strong>Actor:</strong> bob" in filtered.text

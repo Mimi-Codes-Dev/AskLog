@@ -361,7 +361,28 @@ def parse_admin_date_or_400(raw: str, field_name: str) -> datetime | None:
     return parsed.replace(tzinfo=timezone.utc)
 
 
-def render_admin_dashboard(
+def render_admin_users_page(
+    request: Request,
+    session: Session,
+    current_user: User,
+    status_code: int = 200,
+    user_error: str | None = None,
+):
+    users = session.exec(select(User).order_by(User.created_at.desc())).all()
+    return render_template(
+        request,
+        session,
+        "admin_users.html",
+        {
+            "users": users,
+            "role_options": ROLE_OPTIONS,
+            "user_error": user_error,
+        },
+        status_code=status_code,
+    )
+
+
+def render_admin_audit_page(
     request: Request,
     session: Session,
     current_user: User,
@@ -372,8 +393,6 @@ def render_admin_dashboard(
     audit_from: str = "",
     audit_to: str = "",
     audit_page: int = 1,
-    status_code: int = 200,
-    user_error: str | None = None,
 ):
     if audit_page < 1:
         raise HTTPException(status_code=400, detail="Invalid audit_page")
@@ -388,7 +407,6 @@ def render_admin_dashboard(
     audit_to_dt = parse_admin_date_or_400(clean_audit_to, "audit_to") if clean_audit_to else None
     audit_to_exclusive = (audit_to_dt + timedelta(days=1)) if audit_to_dt else None
 
-    users = session.exec(select(User).order_by(User.created_at.desc())).all()
     all_audits = session.exec(select(AuditLog).order_by(desc(AuditLog.created_at))).all()
 
     filtered_audits: list[AuditLog] = []
@@ -431,25 +449,20 @@ def render_admin_dashboard(
     audit_prev_url = None
     if audit_page > 1:
         params = {**audit_params, "audit_page": audit_page - 1}
-        audit_prev_url = f"/admin?{urlencode(params)}#audit-logs"
+        audit_prev_url = f"/admin/audit?{urlencode(params)}"
     audit_next_url = None
     if audit_page < audit_total_pages:
         params = {**audit_params, "audit_page": audit_page + 1}
-        audit_next_url = f"/admin?{urlencode(params)}#audit-logs"
+        audit_next_url = f"/admin/audit?{urlencode(params)}"
 
     audit_actions = sorted({log.action for log in all_audits if log.action})
     audit_results = sorted({log.result for log in all_audits if log.result})
 
-    csrf_token, signed_csrf_token, should_set_csrf_cookie = get_or_create_csrf_tokens(request)
-    response = templates.TemplateResponse(
-        "admin.html",
+    return render_template(
+        request,
+        session,
+        "admin_audit.html",
         {
-            "request": request,
-            "current_user": current_user,
-            "csrf_token": csrf_token,
-            "users": users,
-            "role_options": ROLE_OPTIONS,
-            "user_error": user_error,
             "audit_logs": audit_logs,
             "audit_total": audit_total,
             "audit_page": audit_page,
@@ -464,11 +477,7 @@ def render_admin_dashboard(
             "audit_actions": audit_actions,
             "audit_results": audit_results,
         },
-        status_code=status_code,
     )
-    if should_set_csrf_cookie:
-        set_csrf_cookie(response, signed_csrf_token)
-    return response
 
 
 @app.get("/")
@@ -913,6 +922,25 @@ def logout(request: Request, csrf_token: Annotated[str | None, Form()] = None):
 @app.get("/admin")
 def admin_dashboard(
     request: Request,
+    session: Session = Depends(get_session),
+):
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
+    return render_template(request, session, "admin_dashboard.html", {})
+
+
+@app.get("/admin/users")
+def admin_users(request: Request, session: Session = Depends(get_session)):
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
+    return render_admin_users_page(request, session, current_user)
+
+
+@app.get("/admin/audit")
+def admin_audit_logs(
+    request: Request,
     audit_action: str = "",
     audit_result: str = "",
     audit_actor: str = "",
@@ -924,7 +952,7 @@ def admin_dashboard(
     current_user = require_admin_user(request, session)
     if isinstance(current_user, RedirectResponse):
         return current_user
-    return render_admin_dashboard(
+    return render_admin_audit_page(
         request,
         session,
         current_user,
@@ -935,14 +963,6 @@ def admin_dashboard(
         audit_to=audit_to,
         audit_page=audit_page,
     )
-
-
-@app.get("/admin/users")
-def admin_users(request: Request, session: Session = Depends(get_session)):
-    current_user = require_admin_user(request, session)
-    if isinstance(current_user, RedirectResponse):
-        return current_user
-    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/create")
@@ -961,7 +981,7 @@ def admin_create_user(
 
     clean_username = username.strip()
     if not clean_username or not password:
-        return render_admin_dashboard(
+        return render_admin_users_page(
             request,
             session,
             current_user,
@@ -974,7 +994,7 @@ def admin_create_user(
         validate_password_strength(password)
     except (HTTPException, ValueError) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return render_admin_dashboard(
+        return render_admin_users_page(
             request,
             session,
             current_user,
@@ -984,7 +1004,7 @@ def admin_create_user(
 
     existing = session.exec(select(User).where(User.username == clean_username)).first()
     if existing:
-        return render_admin_dashboard(
+        return render_admin_users_page(
             request,
             session,
             current_user,
@@ -1012,7 +1032,7 @@ def admin_create_user(
     )
     session.add(user)
     session.commit()
-    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/role")
@@ -1047,7 +1067,7 @@ def admin_update_user_role(
     )
     session.add(target)
     session.commit()
-    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/disable")
@@ -1082,7 +1102,7 @@ def admin_disable_user(
     )
     session.add(target)
     session.commit()
-    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/enable")
@@ -1115,4 +1135,4 @@ def admin_enable_user(
     )
     session.add(target)
     session.commit()
-    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)

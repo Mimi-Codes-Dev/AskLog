@@ -4,11 +4,16 @@
   <section class="page-head">
     <h1 class="page-title">User Management</h1>
     <p class="lead-inline">Create accounts, update role assignment, and control user access.</p>
+    <p class="meta">
+      <a href="/admin">Admin Dashboard</a>
+      |
+      <a href="/admin/audit">Open Audit Logs</a>
+    </p>
   </section>
   <article class="card stack admin-create-card">
     <h2 class="section-title">Create User</h2>
-    {% if error %}
-      <p class="error">{{ error }}</p>
+    {% if user_error %}
+      <p class="error">{{ user_error }}</p>
     {% endif %}
     <form class="form" method="post" action="/admin/users/create">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

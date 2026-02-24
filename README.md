@@ -99,15 +99,16 @@ Startup fails if required security env vars are missing.
 - `POST /post/{id}/delete` delete post (requires login + valid CSRF token; writer own posts only, admin any post)
 - `GET /login` / `POST /login` (`POST` requires valid CSRF token)
 - `POST /logout` (requires valid CSRF token)
-- `GET /admin` admin dashboard (user management + audit logs; admin only)
+- `GET /admin` admin dashboard entry page (admin only)
+- `GET /admin/users` user management page (admin only)
+- `GET /admin/audit` audit logs page with filters/pagination (admin only)
 - `POST /admin/users/create` (admin only + valid CSRF token)
-- `GET /admin/users` redirects to `/admin` (compatibility)
 - `POST /admin/users/{id}/role` / enable-disable routes (admin only + valid CSRF token)
 
 ## Authentication and roles
 - Bootstrap admin account is created on startup if it does not exist (from env vars above).
 - Public registration is disabled.
-- Accounts are created by admin only in the admin dashboard at `/admin`.
+- Accounts are created by admin only in `/admin/users`.
 - Writing posts requires login. New posts store author user id + username snapshot.
 - Writers can delete only their own posts.
 - Writers can edit only their own posts.
@@ -115,7 +116,7 @@ Startup fails if required security env vars are missing.
 - `admin` can browse/create posts, manage users, and edit/delete any post.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).
 - All state-changing POST forms use CSRF protection (`/login`, `/new`, `/post/{id}/edit`, `/post/{id}/delete`, `/logout`, `/admin/*`).
-- Admin dashboard includes an Audit Logs section with filters (`action`, `result`, `actor username`, date range) and pagination.
+- Admin audit page includes filters (`action`, `result`, `actor username`, date range) and pagination.
 
 ## Post display
 - Prompt and response are rendered as sanitized Markdown.
