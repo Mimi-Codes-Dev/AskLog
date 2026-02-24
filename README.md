@@ -79,7 +79,9 @@ Set these explicitly in your local `.env` and in deployment secrets.
 - `ASKLOG_SESSION_SECRET` (required, >=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` (default `asklog_session`)
 - `ASKLOG_COOKIE_SECURE` (default `false`; set `true` in production)
+- `ASKLOG_TRUST_VERCEL_HEADERS` (default `true`; trust Vercel platform headers such as `x-real-ip` / `x-forwarded-proto`)
 - `ASKLOG_CSRF_COOKIE_NAME` (default `asklog_csrf`)
+- `ASKLOG_TRUSTED_PROXY_CIDRS` (default `127.0.0.1/32,::1/128`; trust `X-Forwarded-*` only when request peer IP is in these CIDRs)
 - `ASKLOG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` (default `10`)
 - `ASKLOG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` (default `600`)
 - `ASKLOG_BOOTSTRAP_ADMIN_USERNAME` (required)
@@ -146,5 +148,15 @@ Startup fails if required security env vars are missing.
 - Rotate `ASKLOG_SESSION_SECRET` and admin password before going live.
 - Keep `ASKLOG_SESSION_SECRET` at least 32 characters.
 - Set `ASKLOG_COOKIE_SECURE=true` in production.
+- Keep `ASKLOG_TRUST_VERCEL_HEADERS=true` on Vercel deployments.
+- Configure `ASKLOG_TRUSTED_PROXY_CIDRS` to only include your real reverse proxies/load balancers.
 - Use a strong admin password (at least 12 chars with upper/lower/digit/symbol).
 - Verify responses include CSP, HSTS, X-Frame-Options, X-Content-Type-Options, and Referrer-Policy.
+
+## Security TODO
+- [ ] P1: Trust `X-Forwarded-For` / `X-Forwarded-Proto` only from trusted proxy sources.
+  - Goal: prevent spoofed IP/proto from affecting audit logs, rate limiting, and HTTPS inference.
+  - Acceptance: ignore forwarded headers unless request is from an explicitly trusted proxy.
+- [ ] P2: Move login rate limiting to shared storage (Redis). (Do later)
+  - Goal: avoid per-process reset and keep rate limits consistent across multi-instance deployments.
+  - Acceptance: same username/IP key is limited consistently across all app instances.

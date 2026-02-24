@@ -1,5 +1,7 @@
 import re
+import ipaddress
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -391,6 +393,84 @@ def test_admin_dashboard_shows_entry_links(client_ctx):
     assert "Admin Dashboard" in page.text
     assert 'href="/admin/users"' in page.text
     assert 'href="/admin/audit"' in page.text
+
+
+def test_get_client_ip_ignores_forwarded_for_when_peer_untrusted(client_ctx):
+    _, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "TRUSTED_PROXY_CIDRS", [ipaddress.ip_network("10.0.0.0/8")])
+    request = SimpleNamespace(
+        headers={"x-forwarded-for": "198.51.100.10"},
+        client=SimpleNamespace(host="203.0.113.77"),
+    )
+    assert app_main.get_client_ip(request) == "203.0.113.77"
+
+
+def test_get_client_ip_uses_forwarded_for_when_peer_trusted(client_ctx):
+    _, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "TRUSTED_PROXY_CIDRS", [ipaddress.ip_network("203.0.113.0/24")])
+    request = SimpleNamespace(
+        headers={"x-forwarded-for": "198.51.100.10, 198.51.100.11"},
+        client=SimpleNamespace(host="203.0.113.77"),
+    )
+    assert app_main.get_client_ip(request) == "198.51.100.10"
+
+
+def test_get_client_ip_prefers_vercel_x_real_ip(client_ctx):
+    _, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "is_vercel_request", lambda request: True)
+    monkeypatch.setattr(app_main, "is_trusted_proxy_peer", lambda request: False)
+    request = SimpleNamespace(
+        headers={
+            "x-real-ip": "198.51.100.77",
+            "x-forwarded-for": "198.51.100.10",
+        },
+        client=SimpleNamespace(host="203.0.113.77"),
+    )
+    assert app_main.get_client_ip(request) == "198.51.100.77"
+
+
+def test_get_client_ip_vercel_invalid_x_real_ip_falls_back_to_peer(client_ctx):
+    _, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "is_vercel_request", lambda request: True)
+    monkeypatch.setattr(app_main, "is_trusted_proxy_peer", lambda request: False)
+    request = SimpleNamespace(
+        headers={
+            "x-real-ip": "not-an-ip",
+            "x-forwarded-for": "198.51.100.10",
+        },
+        client=SimpleNamespace(host="203.0.113.77"),
+    )
+    assert app_main.get_client_ip(request) == "203.0.113.77"
+
+
+def test_hsts_does_not_trust_forwarded_proto_when_peer_untrusted(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "COOKIE_SECURE", False)
+    monkeypatch.setattr(app_main, "is_vercel_request", lambda request: False)
+    monkeypatch.setattr(app_main, "is_trusted_proxy_peer", lambda request: False)
+    response = client.get("/", headers={"x-forwarded-proto": "https"})
+    assert response.status_code == 200
+    assert "strict-transport-security" not in {k.lower() for k in response.headers}
+
+
+def test_hsts_trusts_forwarded_proto_when_peer_trusted(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "COOKIE_SECURE", False)
+    monkeypatch.setattr(app_main, "is_vercel_request", lambda request: False)
+    monkeypatch.setattr(app_main, "is_trusted_proxy_peer", lambda request: True)
+    response = client.get("/", headers={"x-forwarded-proto": "https"})
+    assert response.status_code == 200
+    assert "strict-transport-security" in {k.lower() for k in response.headers}
+
+
+def test_hsts_trusts_forwarded_proto_for_vercel_request(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "COOKIE_SECURE", False)
+    monkeypatch.setattr(app_main, "is_vercel_request", lambda request: True)
+    monkeypatch.setattr(app_main, "is_trusted_proxy_peer", lambda request: False)
+    response = client.get("/", headers={"x-forwarded-proto": "https"})
+    assert response.status_code == 200
+    assert "strict-transport-security" in {k.lower() for k in response.headers}
 
 
 def test_search_sql_includes_block_rank_expression(client_ctx):

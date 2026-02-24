@@ -1,5 +1,6 @@
 import os
 import re
+import ipaddress
 from html import escape
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
@@ -108,9 +109,23 @@ def parse_int_env(name: str, default: int) -> int:
     return value
 
 
+def parse_cidr_env(name: str) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    raw = os.getenv(name, "")
+    items = [item.strip() for item in raw.split(",") if item.strip()]
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for item in items:
+        try:
+            networks.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            continue
+    return networks
+
+
 COOKIE_SECURE = parse_bool_env("ASKLOG_COOKIE_SECURE", default=False)
+TRUST_VERCEL_HEADERS = parse_bool_env("ASKLOG_TRUST_VERCEL_HEADERS", default=True)
 LOGIN_RATE_LIMIT_MAX_ATTEMPTS = parse_int_env("ASKLOG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS", default=10)
 LOGIN_RATE_LIMIT_WINDOW_SECONDS = parse_int_env("ASKLOG_LOGIN_RATE_LIMIT_WINDOW_SECONDS", default=600)
+TRUSTED_PROXY_CIDRS = parse_cidr_env("ASKLOG_TRUSTED_PROXY_CIDRS")
 LOGIN_RATE_LIMITER = LoginRateLimiter(
     max_attempts=LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
     window_seconds=LOGIN_RATE_LIMIT_WINDOW_SECONDS,
@@ -140,7 +155,9 @@ async def add_security_headers(request: Request, call_next):
         "form-action 'self'; frame-ancestors 'none'"
     )
 
-    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    forwarded_proto = ""
+    if is_vercel_request(request) or is_trusted_proxy_peer(request):
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
     is_https = request.url.scheme == "https" or forwarded_proto == "https"
     if COOKIE_SECURE or is_https:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
@@ -242,13 +259,46 @@ def render_markdown_safe(text: str) -> str:
     return restore_math_delimiters(cleaned, token_map)
 
 
+def is_trusted_proxy_peer(request: Request) -> bool:
+    if request.client is None or not request.client.host:
+        return False
+    try:
+        peer_ip = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return False
+    return any(peer_ip in network for network in TRUSTED_PROXY_CIDRS)
+
+
+def is_vercel_request(request: Request) -> bool:
+    if not TRUST_VERCEL_HEADERS:
+        return False
+    if os.getenv("VERCEL", "").strip() == "1":
+        return True
+    return bool(request.headers.get("x-vercel-id"))
+
+
 def get_client_ip(request: Request) -> str:
+    peer_host = request.client.host if request.client and request.client.host else "unknown"
+
+    if is_vercel_request(request):
+        vercel_ip = request.headers.get("x-real-ip", "").strip()
+        try:
+            ipaddress.ip_address(vercel_ip)
+            return vercel_ip
+        except ValueError:
+            pass
+
+    if not is_trusted_proxy_peer(request):
+        return peer_host
+
     forwarded_for = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if forwarded_for:
-        return forwarded_for
-    if request.client and request.client.host:
-        return request.client.host
-    return "unknown"
+    if not forwarded_for:
+        return peer_host
+    try:
+        ipaddress.ip_address(forwarded_for)
+    except ValueError:
+        return peer_host
+    return forwarded_for
 
 
 def login_rate_limit_key(request: Request, username: str) -> str:
