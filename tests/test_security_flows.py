@@ -316,7 +316,7 @@ def test_delete_post_requires_csrf_when_authenticated(client_ctx):
     assert fake_session.get(Post, post.id) is not None
 
 
-def test_post_detail_shows_delete_button_only_when_allowed(client_ctx):
+def test_post_detail_shows_edit_and_delete_buttons_only_when_allowed(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     owner = _make_user("owner", role="writer")
     other = _make_user("other", role="writer")
@@ -335,14 +335,195 @@ def test_post_detail_shows_delete_button_only_when_allowed(client_ctx):
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: owner)
     owner_page = client.get(f"/post/{post.id}")
     assert f'href="/post/{post.id}/delete"' in owner_page.text
+    assert f'href="/post/{post.id}/edit"' in owner_page.text
 
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: other)
     other_page = client.get(f"/post/{post.id}")
     assert f'href="/post/{post.id}/delete"' not in other_page.text
+    assert f'href="/post/{post.id}/edit"' not in other_page.text
 
     monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
     admin_page = client.get(f"/post/{post.id}")
     assert f'href="/post/{post.id}/delete"' in admin_page.text
+    assert f'href="/post/{post.id}/edit"' in admin_page.text
+
+
+def test_edit_post_redirects_to_login_when_unauthenticated(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(
+        title="edit-target",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+
+    response = client.get(f"/post/{post.id}/edit", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_writer_cannot_edit_other_user_post(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit", role="writer")
+    other = _make_user("writer-owner", role="writer")
+    post = Post(
+        author_user_id=other.id,
+        author_username=other.username,
+        title="locked-edit",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    confirm_response = client.get(f"/post/{post.id}/edit")
+    assert confirm_response.status_code == 403
+
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={"title": "x", "prompt": "y", "response": "z", "csrf_token": "fake"},
+    )
+    assert response.status_code == 403
+
+
+def test_admin_can_edit_any_post(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-edit", role="admin")
+    post = Post(
+        author_user_id=uuid4(),
+        author_username="someone",
+        title="old-title",
+        prompt="old-prompt",
+        response="old-response",
+        model="gpt-4",
+        model_version="v1",
+        tags=["old"],
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={
+            "title": "new-title",
+            "prompt": "new-prompt",
+            "response": "new-response",
+            "model": "gpt-5",
+            "model_version": "v2",
+            "tags": "a,b",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/post/{post.id}"
+    assert post.title == "new-title"
+    assert post.prompt == "new-prompt"
+    assert post.response == "new-response"
+    assert post.model == "gpt-5"
+    assert post.model_version == "v2"
+    assert post.tags == ["a", "b"]
+    assert any(log.action == "post_edit" for log in fake_session.audit_logs)
+
+
+def test_edit_post_requires_csrf_when_authenticated(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit-own", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="mine-edit",
+        prompt="p",
+        response="r",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    client.get(f"/post/{post.id}/edit")
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={"title": "x", "prompt": "y", "response": "z"},
+    )
+    assert response.status_code == 403
+
+
+def test_edit_post_rejects_missing_required_fields(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-edit-missing", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="keep-title",
+        prompt="keep-prompt",
+        response="keep-response",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={"title": "   ", "prompt": "new-prompt", "response": "new-response", "csrf_token": csrf_token},
+    )
+    assert response.status_code == 400
+    assert post.title == "keep-title"
+
+
+def test_post_edit_audit_contains_changed_fields(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-audit-edit", role="writer")
+    post = Post(
+        author_user_id=writer.id,
+        author_username=writer.username,
+        title="before-title",
+        prompt="before-prompt",
+        response="before-response",
+        model="m1",
+        model_version="v1",
+        tags=["one"],
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}/edit")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/post/{post.id}/edit",
+        data={
+            "title": "after-title",
+            "prompt": "after-prompt",
+            "response": "before-response",
+            "model": "",
+            "model_version": "v1",
+            "tags": "one,two",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+
+    edit_logs = [log for log in fake_session.audit_logs if log.action == "post_edit"]
+    assert edit_logs
+    details = edit_logs[-1].details
+    assert details.get("actor_role") == "writer"
+    assert details.get("post_title_before") == "before-title"
+    assert details.get("changed_fields") == "title,prompt,model,tags"
 
 
 def test_delete_confirm_redirects_to_login_when_unauthenticated(client_ctx):

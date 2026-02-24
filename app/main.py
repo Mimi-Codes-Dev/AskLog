@@ -341,6 +341,14 @@ def can_delete_post(user: User | None, post: Post) -> bool:
     return user.role == "writer" and post.author_user_id == user.id
 
 
+def can_edit_post(user: User | None, post: Post) -> bool:
+    if user is None:
+        return False
+    if user.role == "admin":
+        return True
+    return user.role == "writer" and post.author_user_id == user.id
+
+
 def render_admin_users_page(
     request: Request,
     session: Session,
@@ -529,8 +537,136 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
             "prompt_raw": post.prompt,
             "response_raw": post.response,
             "can_delete": can_delete_post(current_user, post),
+            "can_edit": can_edit_post(current_user, post),
         },
     )
+
+
+@app.get("/post/{post_id}/edit")
+def edit_post_form(post_id: UUID, request: Request, session: Session = Depends(get_session)):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if not can_edit_post(current_user, post):
+        raise HTTPException(status_code=403, detail="not allowed to edit this post")
+
+    return render_template(
+        request,
+        session,
+        "post_edit.html",
+        {
+            "post": post,
+            "form_title": post.title,
+            "form_prompt": post.prompt,
+            "form_response": post.response,
+            "form_model": post.model or "",
+            "form_model_version": post.model_version or "",
+            "form_tags": ", ".join(post.tags) if post.tags else "",
+        },
+    )
+
+
+@app.post("/post/{post_id}/edit")
+def edit_post(
+    post_id: UUID,
+    request: Request,
+    title: Annotated[str, Form(...)],
+    prompt: Annotated[str, Form(...)],
+    response: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
+    model: Annotated[str | None, Form()] = None,
+    model_version: Annotated[str | None, Form()] = None,
+    tags: Annotated[str, Form()] = "",
+    session: Session = Depends(get_session),
+):
+    require_csrf_or_403(request, csrf_token)
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+    if not can_edit_post(current_user, post):
+        raise HTTPException(status_code=403, detail="not allowed to edit this post")
+
+    clean_title = title.strip()
+    clean_prompt = prompt.strip()
+    clean_response = response.strip()
+    clean_model = (model.strip() or None) if model is not None else None
+    clean_model_version = (model_version.strip() or None) if model_version is not None else None
+    clean_tags = parse_csv_items(tags)
+
+    if not clean_title or not clean_prompt or not clean_response:
+        return render_template(
+            request,
+            session,
+            "post_edit.html",
+            {
+                "post": post,
+                "error": "title, prompt, response are required",
+                "form_title": clean_title,
+                "form_prompt": clean_prompt,
+                "form_response": clean_response,
+                "form_model": clean_model or "",
+                "form_model_version": clean_model_version or "",
+                "form_tags": ", ".join(clean_tags),
+            },
+            status_code=400,
+        )
+
+    previous_values = {
+        "title": post.title,
+        "prompt": post.prompt,
+        "response": post.response,
+        "model": post.model,
+        "model_version": post.model_version,
+        "tags": post.tags,
+    }
+
+    post.title = clean_title
+    post.prompt = clean_prompt
+    post.response = clean_response
+    post.model = clean_model
+    post.model_version = clean_model_version
+    post.tags = clean_tags
+    post.updated_at = utcnow()
+    session.add(post)
+
+    changed_fields = []
+    if previous_values["title"] != post.title:
+        changed_fields.append("title")
+    if previous_values["prompt"] != post.prompt:
+        changed_fields.append("prompt")
+    if previous_values["response"] != post.response:
+        changed_fields.append("response")
+    if previous_values["model"] != post.model:
+        changed_fields.append("model")
+    if previous_values["model_version"] != post.model_version:
+        changed_fields.append("model_version")
+    if previous_values["tags"] != post.tags:
+        changed_fields.append("tags")
+
+    add_audit_log(
+        session,
+        request,
+        action="post_edit",
+        result="success",
+        actor_user=current_user,
+        target_type="post",
+        target_id=str(post.id),
+        details={
+            "actor_role": current_user.role,
+            "post_title_before": previous_values["title"],
+            "changed_fields": ",".join(changed_fields),
+        },
+    )
+    session.commit()
+    return RedirectResponse(url=f"/post/{post.id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.get("/post/{post_id}/delete")

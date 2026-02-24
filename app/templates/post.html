@@ -22,9 +22,14 @@
       <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
       <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>
     </div>
-    {% if can_delete %}
+    {% if can_edit or can_delete %}
       <div class="post-summary-actions">
-        <a class="btn btn--danger" href="/post/{{ post.id }}/delete">Delete Post</a>
+        {% if can_edit %}
+          <a class="btn btn--secondary" href="/post/{{ post.id }}/edit">Edit Post</a>
+        {% endif %}
+        {% if can_delete %}
+          <a class="btn btn--danger" href="/post/{{ post.id }}/delete">Delete Post</a>
+        {% endif %}
       </div>
     {% endif %}
   </section>
