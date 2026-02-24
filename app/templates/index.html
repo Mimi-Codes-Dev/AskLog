@@ -12,7 +12,7 @@
       {% else %}
         <form class="comment-sort-form" method="get" action="/">
           <label for="post-sort">Sort</label>
-          <select id="post-sort" name="sort" onchange="this.form.submit()">
+          <select id="post-sort" name="sort">
             {% for value, label in sort_options %}
               <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
@@ -73,4 +73,7 @@
       <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
     {% endif %}
   {% endif %}
+{% endblock %}
+{% block page_scripts %}
+  <script src="/static/js/index_viewer.js"></script>
 {% endblock %}

@@ -424,7 +424,7 @@ def test_index_sort_defaults_to_latest(client_ctx):
     page = client.get("/")
     assert page.status_code == 200
     assert '<option value="latest" selected>' in page.text
-    assert 'onchange="this.form.submit()"' in page.text
+    assert "/static/js/index_viewer.js" in page.text
     assert "Apply" not in page.text
 
 
