@@ -45,6 +45,9 @@ class FakeSession:
             return _ExecResult([user] if user else [])
         if "FROM users" in text:
             return _ExecResult(list(self.users_by_id.values()))
+        if "FROM audit_logs" in text:
+            logs = sorted(self.audit_logs, key=lambda item: item.created_at, reverse=True)
+            return _ExecResult(logs)
         if "FROM posts" in text:
             return _ExecResult(list(self.posts.values()))
         return _ExecResult([])
@@ -199,6 +202,81 @@ def test_admin_state_changes_reject_missing_csrf(path, data, client_ctx):
     client, _, _, _ = client_ctx
     response = client.post(path, data=data)
     assert response.status_code == 403
+
+
+def test_admin_dashboard_redirects_to_login_when_unauthenticated(client_ctx):
+    client, _, _, _ = client_ctx
+    response = client.get("/admin", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_admin_dashboard_requires_admin_role(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-admin-page", role="writer")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    response = client.get("/admin")
+    assert response.status_code == 403
+
+
+def test_admin_users_route_redirects_to_admin_dashboard(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-redirect", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    response = client.get("/admin/users", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/admin"
+
+
+def test_admin_dashboard_renders_audit_logs_and_supports_filters(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-audit", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    fake_session.add(
+        AuditLog(
+            actor_user_id=admin.id,
+            actor_username="alice",
+            action="login_success",
+            target_type="user",
+            target_id="alice",
+            ip="127.0.0.1",
+            user_agent="pytest",
+            result="success",
+            details={"reason": "ok"},
+            created_at=utcnow(),
+        )
+    )
+    fake_session.add(
+        AuditLog(
+            actor_user_id=admin.id,
+            actor_username="bob",
+            action="post_edit",
+            target_type="post",
+            target_id="post-1",
+            ip="127.0.0.2",
+            user_agent="pytest",
+            result="success",
+            details={"changed_fields": "title"},
+            created_at=utcnow(),
+        )
+    )
+
+    page = client.get("/admin")
+    assert page.status_code == 200
+    assert "Admin Dashboard" in page.text
+    assert "Audit Logs" in page.text
+    assert "<details" in page.text
+    assert "post_edit" in page.text
+    assert "login_success" in page.text
+
+    filtered = client.get("/admin?audit_action=post_edit")
+    assert filtered.status_code == 200
+    assert "post_edit" in filtered.text
+    assert "<strong>Actor:</strong> bob" in filtered.text
+    assert "<strong>Actor:</strong> alice" not in filtered.text
 
 
 def test_delete_post_redirects_to_login_when_unauthenticated(client_ctx):

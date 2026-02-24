@@ -1,6 +1,6 @@
 import os
 import re
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from urllib.parse import urlencode
 from uuid import UUID
@@ -110,6 +110,7 @@ LOGIN_RATE_LIMITER = LoginRateLimiter(
     window_seconds=LOGIN_RATE_LIMIT_WINDOW_SECONDS,
 )
 THEME_COOKIE_NAME = "asklog_theme"
+AUDIT_PAGE_SIZE = 20
 
 
 @app.on_event("startup")
@@ -349,24 +350,119 @@ def can_edit_post(user: User | None, post: Post) -> bool:
     return user.role == "writer" and post.author_user_id == user.id
 
 
-def render_admin_users_page(
+def parse_admin_date_or_400(raw: str, field_name: str) -> datetime | None:
+    value = raw.strip()
+    if not value:
+        return None
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid {field_name}: expected YYYY-MM-DD") from exc
+    return parsed.replace(tzinfo=timezone.utc)
+
+
+def render_admin_dashboard(
     request: Request,
     session: Session,
     current_user: User,
+    *,
+    audit_action: str = "",
+    audit_result: str = "",
+    audit_actor: str = "",
+    audit_from: str = "",
+    audit_to: str = "",
+    audit_page: int = 1,
     status_code: int = 200,
-    error: str | None = None,
+    user_error: str | None = None,
 ):
+    if audit_page < 1:
+        raise HTTPException(status_code=400, detail="Invalid audit_page")
+
+    clean_audit_action = audit_action.strip()
+    clean_audit_result = audit_result.strip()
+    clean_audit_actor = audit_actor.strip()
+    clean_audit_from = audit_from.strip()
+    clean_audit_to = audit_to.strip()
+
+    audit_from_dt = parse_admin_date_or_400(clean_audit_from, "audit_from") if clean_audit_from else None
+    audit_to_dt = parse_admin_date_or_400(clean_audit_to, "audit_to") if clean_audit_to else None
+    audit_to_exclusive = (audit_to_dt + timedelta(days=1)) if audit_to_dt else None
+
     users = session.exec(select(User).order_by(User.created_at.desc())).all()
+    all_audits = session.exec(select(AuditLog).order_by(desc(AuditLog.created_at))).all()
+
+    filtered_audits: list[AuditLog] = []
+    actor_lower = clean_audit_actor.lower()
+    for log in all_audits:
+        if clean_audit_action and log.action != clean_audit_action:
+            continue
+        if clean_audit_result and log.result != clean_audit_result:
+            continue
+        if actor_lower and actor_lower not in (log.actor_username or "").lower():
+            continue
+
+        created_at_utc = log.created_at.astimezone(timezone.utc)
+        if audit_from_dt and created_at_utc < audit_from_dt:
+            continue
+        if audit_to_exclusive and created_at_utc >= audit_to_exclusive:
+            continue
+        filtered_audits.append(log)
+
+    audit_total = len(filtered_audits)
+    audit_offset = (audit_page - 1) * AUDIT_PAGE_SIZE
+    if audit_total and audit_offset >= audit_total:
+        raise HTTPException(status_code=404, detail="audit page out of range")
+
+    audit_logs = filtered_audits[audit_offset : audit_offset + AUDIT_PAGE_SIZE]
+    audit_total_pages = (audit_total + AUDIT_PAGE_SIZE - 1) // AUDIT_PAGE_SIZE if audit_total else 0
+
+    audit_params: dict[str, str | int] = {}
+    if clean_audit_action:
+        audit_params["audit_action"] = clean_audit_action
+    if clean_audit_result:
+        audit_params["audit_result"] = clean_audit_result
+    if clean_audit_actor:
+        audit_params["audit_actor"] = clean_audit_actor
+    if clean_audit_from:
+        audit_params["audit_from"] = clean_audit_from
+    if clean_audit_to:
+        audit_params["audit_to"] = clean_audit_to
+
+    audit_prev_url = None
+    if audit_page > 1:
+        params = {**audit_params, "audit_page": audit_page - 1}
+        audit_prev_url = f"/admin?{urlencode(params)}#audit-logs"
+    audit_next_url = None
+    if audit_page < audit_total_pages:
+        params = {**audit_params, "audit_page": audit_page + 1}
+        audit_next_url = f"/admin?{urlencode(params)}#audit-logs"
+
+    audit_actions = sorted({log.action for log in all_audits if log.action})
+    audit_results = sorted({log.result for log in all_audits if log.result})
+
     csrf_token, signed_csrf_token, should_set_csrf_cookie = get_or_create_csrf_tokens(request)
     response = templates.TemplateResponse(
-        "admin_users.html",
+        "admin.html",
         {
             "request": request,
             "current_user": current_user,
             "csrf_token": csrf_token,
             "users": users,
             "role_options": ROLE_OPTIONS,
-            "error": error,
+            "user_error": user_error,
+            "audit_logs": audit_logs,
+            "audit_total": audit_total,
+            "audit_page": audit_page,
+            "audit_total_pages": audit_total_pages,
+            "audit_prev_url": audit_prev_url,
+            "audit_next_url": audit_next_url,
+            "audit_action": clean_audit_action,
+            "audit_result": clean_audit_result,
+            "audit_actor": clean_audit_actor,
+            "audit_from": clean_audit_from,
+            "audit_to": clean_audit_to,
+            "audit_actions": audit_actions,
+            "audit_results": audit_results,
         },
         status_code=status_code,
     )
@@ -814,12 +910,39 @@ def logout(request: Request, csrf_token: Annotated[str | None, Form()] = None):
     return response
 
 
+@app.get("/admin")
+def admin_dashboard(
+    request: Request,
+    audit_action: str = "",
+    audit_result: str = "",
+    audit_actor: str = "",
+    audit_from: str = "",
+    audit_to: str = "",
+    audit_page: Annotated[int, Query(ge=1)] = 1,
+    session: Session = Depends(get_session),
+):
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
+    return render_admin_dashboard(
+        request,
+        session,
+        current_user,
+        audit_action=audit_action,
+        audit_result=audit_result,
+        audit_actor=audit_actor,
+        audit_from=audit_from,
+        audit_to=audit_to,
+        audit_page=audit_page,
+    )
+
+
 @app.get("/admin/users")
 def admin_users(request: Request, session: Session = Depends(get_session)):
     current_user = require_admin_user(request, session)
     if isinstance(current_user, RedirectResponse):
         return current_user
-    return render_admin_users_page(request, session, current_user)
+    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/create")
@@ -838,12 +961,12 @@ def admin_create_user(
 
     clean_username = username.strip()
     if not clean_username or not password:
-        return render_admin_users_page(
+        return render_admin_dashboard(
             request,
             session,
             current_user,
             status_code=400,
-            error="username and password are required",
+            user_error="username and password are required",
         )
 
     try:
@@ -851,22 +974,22 @@ def admin_create_user(
         validate_password_strength(password)
     except (HTTPException, ValueError) as exc:
         message = exc.detail if isinstance(exc, HTTPException) else str(exc)
-        return render_admin_users_page(
+        return render_admin_dashboard(
             request,
             session,
             current_user,
             status_code=400,
-            error=message,
+            user_error=message,
         )
 
     existing = session.exec(select(User).where(User.username == clean_username)).first()
     if existing:
-        return render_admin_users_page(
+        return render_admin_dashboard(
             request,
             session,
             current_user,
             status_code=400,
-            error="username already exists",
+            user_error="username already exists",
         )
 
     user = User(
@@ -889,7 +1012,7 @@ def admin_create_user(
     )
     session.add(user)
     session.commit()
-    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/role")
@@ -924,7 +1047,7 @@ def admin_update_user_role(
     )
     session.add(target)
     session.commit()
-    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/disable")
@@ -959,7 +1082,7 @@ def admin_disable_user(
     )
     session.add(target)
     session.commit()
-    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/admin/users/{user_id}/enable")
@@ -992,4 +1115,4 @@ def admin_enable_user(
     )
     session.add(target)
     session.commit()
-    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url="/admin", status_code=status.HTTP_303_SEE_OTHER)
