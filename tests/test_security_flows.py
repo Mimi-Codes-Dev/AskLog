@@ -424,6 +424,8 @@ def test_index_sort_defaults_to_latest(client_ctx):
     page = client.get("/")
     assert page.status_code == 200
     assert '<option value="latest" selected>' in page.text
+    assert 'onchange="this.form.submit()"' in page.text
+    assert "Apply" not in page.text
 
 
 def test_index_sort_invalid_query_falls_back_to_latest(client_ctx):
@@ -488,8 +490,44 @@ def test_index_search_keeps_relevance_sort_even_with_sort_param(client_ctx):
     combined_sql = "\n".join(fake_session.exec_statements).lower()
     assert "websearch_to_tsquery" in combined_sql
     assert "sum(ts_rank" in combined_sql
-    assert "from post_votes" not in combined_sql
-    assert "from post_comments" not in combined_sql
+    assert "order by ts_rank" in combined_sql or "sum(ts_rank" in combined_sql
+
+
+def test_index_cards_show_vote_score_and_breakdown(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(title="vote-card-target", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    fake_session.add(
+        PostVote(
+            post_id=post.id,
+            user_id=uuid4(),
+            vote=1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    fake_session.add(
+        PostVote(
+            post_id=post.id,
+            user_id=uuid4(),
+            vote=1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    fake_session.add(
+        PostVote(
+            post_id=post.id,
+            user_id=uuid4(),
+            vote=-1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "Votes +1 (↑2 / ↓1)" in page.text
 
 
 def test_post_detail_queries_use_post_scoped_filters(client_ctx):

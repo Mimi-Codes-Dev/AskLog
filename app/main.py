@@ -909,6 +909,29 @@ def index(
         raise HTTPException(status_code=404, detail="page out of range")
 
     posts = session.exec(posts_query).all()
+    post_ids = {post.id for post in posts}
+    all_post_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
+    post_vote_summary: dict[UUID, dict[str, int]] = {
+        post_id: {"up": 0, "down": 0} for post_id in post_ids
+    }
+    for vote in all_post_votes:
+        if vote.post_id not in post_ids:
+            continue
+        if vote.vote == 1:
+            post_vote_summary[vote.post_id]["up"] += 1
+        elif vote.vote == -1:
+            post_vote_summary[vote.post_id]["down"] += 1
+
+    post_cards = [
+        {
+            "post": post,
+            "vote_up_count": post_vote_summary[post.id]["up"],
+            "vote_down_count": post_vote_summary[post.id]["down"],
+            "vote_score": post_vote_summary[post.id]["up"] - post_vote_summary[post.id]["down"],
+        }
+        for post in posts
+    ]
+
     total_pages = (total_posts + page_size - 1) // page_size if total_posts else 0
     prev_params = {"page": page - 1}
     next_params = {"page": page + 1}
@@ -927,6 +950,7 @@ def index(
         "index.html",
         {
             "posts": posts,
+            "post_cards": post_cards,
             "q": search_query,
             "sort": clean_sort,
             "sort_options": [

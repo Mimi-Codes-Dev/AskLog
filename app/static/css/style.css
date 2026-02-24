@@ -213,6 +213,10 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.index-head .page-title {
+  font-size: clamp(1.9rem, 4vw, 2.4rem);
+}
+
 .stack {
   display: grid;
   gap: var(--space-4);
@@ -1250,6 +1254,10 @@ select:focus {
 @media (max-width: 480px) {
   .page-title {
     font-size: 1.4rem;
+  }
+
+  .index-head .page-title {
+    font-size: 1.8rem;
   }
 
   .site-nav {

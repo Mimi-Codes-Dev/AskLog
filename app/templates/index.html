@@ -7,6 +7,18 @@
       <p class="lead-inline">A clean archive for AI prompt and response write-ups.</p>
     </div>
     <div class="index-tools">
+      {% if is_search %}
+        <p class="meta index-sort-note">Search results are sorted by relevance.</p>
+      {% else %}
+        <form class="comment-sort-form" method="get" action="/">
+          <label for="post-sort">Sort</label>
+          <select id="post-sort" name="sort" onchange="this.form.submit()">
+            {% for value, label in sort_options %}
+              <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      {% endif %}
       <form class="search-form" method="get" action="/">
         <label class="sr-only" for="search-input">Search posts</label>
         <input
@@ -21,32 +33,20 @@
           <a class="btn btn--secondary" href="/">Clear</a>
         {% endif %}
       </form>
-      {% if is_search %}
-        <p class="meta index-sort-note">Search results are sorted by relevance.</p>
-      {% else %}
-        <form class="comment-sort-form" method="get" action="/">
-          <label for="post-sort">Sort</label>
-          <select id="post-sort" name="sort">
-            {% for value, label in sort_options %}
-              <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-          <button class="btn btn--secondary" type="submit">Apply</button>
-        </form>
-      {% endif %}
     </div>
   </section>
-  {% if posts %}
+  {% if post_cards %}
     <section class="stack">
-      {% for post in posts %}
+      {% for item in post_cards %}
         <article class="card card--post card--clickable">
           <div class="card-head">
-            <a class="post-title-link" href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
+            <a class="post-title-link" href="/post/{{ item.post.id }}"><strong>{{ item.post.title }}</strong></a>
           </div>
           <div class="meta">
             Created:
-            <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
-            | By: {{ post.author_username or "unknown" }}
+            <time data-localize="datetime" datetime="{{ item.post.created_at.isoformat() }}">{{ item.post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+            | By: {{ item.post.author_username or "unknown" }}
+            | Votes {{ "%+d"|format(item.vote_score) }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
           </div>
         </article>
       {% endfor %}
