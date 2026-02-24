@@ -1001,6 +1001,11 @@ select:focus {
   padding-left: var(--space-3);
 }
 
+.comment-reply-form[hidden],
+.comment-reply-list[hidden] {
+  display: none !important;
+}
+
 .comment-reply-card {
   background: var(--color-surface-muted);
 }
