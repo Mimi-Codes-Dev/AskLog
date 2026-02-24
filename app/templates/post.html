@@ -91,11 +91,14 @@
       <h2>Comments</h2>
       <form class="comment-sort-form" method="get" action="/post/{{ post.id }}">
         <label for="comment-sort">Sort</label>
-        <select id="comment-sort" name="comment_sort" onchange="this.form.submit()">
+        <select id="comment-sort" name="comment_sort">
           <option value="hot" {% if comment_sort == "hot" %}selected{% endif %}>Hot</option>
           <option value="newest" {% if comment_sort == "newest" %}selected{% endif %}>Newest</option>
           <option value="oldest" {% if comment_sort == "oldest" %}selected{% endif %}>Oldest</option>
         </select>
+        <noscript>
+          <button class="btn btn--secondary" type="submit">Apply</button>
+        </noscript>
       </form>
     </div>
     {% if current_user %}

@@ -83,6 +83,20 @@ function renderMathInMarkdownBlocks() {
 
 renderMathInMarkdownBlocks();
 
+const commentSortForm = document.querySelector(".comment-sort-form");
+const commentSortSelect = commentSortForm ? commentSortForm.querySelector("select[name='comment_sort']") : null;
+if (commentSortForm && commentSortSelect) {
+  commentSortSelect.addEventListener("change", () => {
+    const sortValue = (commentSortSelect.value || "hot").trim().toLowerCase();
+    const nextUrl = new URL(commentSortForm.action, window.location.origin);
+    if (sortValue !== "hot") {
+      nextUrl.searchParams.set("comment_sort", sortValue);
+    }
+    nextUrl.hash = "comments";
+    window.location.assign(nextUrl.toString());
+  });
+}
+
 document.querySelectorAll(".rendered-markdown pre > code").forEach((codeEl) => {
   const preEl = codeEl.parentElement;
   if (!preEl || !preEl.parentElement) {

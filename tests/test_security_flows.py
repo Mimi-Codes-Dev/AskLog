@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -968,6 +969,115 @@ def test_comment_sort_hot_orders_by_score(client_ctx):
     hot_page = client.get(f"/post/{post.id}?comment_sort=hot")
     assert hot_page.status_code == 200
     assert hot_page.text.find("comment-one") < hot_page.text.find("comment-two")
+
+
+def test_comment_sort_newest_orders_top_level_by_created_at_desc(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    owner = _make_user("newest-order-owner")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    first = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="older-comment",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    second = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="newer-comment",
+        is_deleted=False,
+        created_at=first.created_at + timedelta(minutes=1),
+        updated_at=first.updated_at + timedelta(minutes=1),
+    )
+    fake_session.add(first)
+    fake_session.add(second)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: owner)
+
+    newest_page = client.get(f"/post/{post.id}?comment_sort=newest")
+    assert newest_page.status_code == 200
+    assert newest_page.text.find("newer-comment") < newest_page.text.find("older-comment")
+    assert '<option value="newest" selected>' in newest_page.text
+
+
+def test_comment_sort_oldest_orders_top_level_by_created_at_asc(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    owner = _make_user("oldest-order-owner")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    first = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="older-comment-oldest",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    second = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="newer-comment-oldest",
+        is_deleted=False,
+        created_at=first.created_at + timedelta(minutes=1),
+        updated_at=first.updated_at + timedelta(minutes=1),
+    )
+    fake_session.add(first)
+    fake_session.add(second)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: owner)
+
+    oldest_page = client.get(f"/post/{post.id}?comment_sort=oldest")
+    assert oldest_page.status_code == 200
+    assert oldest_page.text.find("older-comment-oldest") < oldest_page.text.find("newer-comment-oldest")
+    assert '<option value="oldest" selected>' in oldest_page.text
+
+
+def test_comment_sort_invalid_query_falls_back_to_hot(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    owner = _make_user("fallback-order-owner")
+    voter = _make_user("fallback-order-voter")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    c1 = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="fallback-comment-high-score",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    c2 = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="fallback-comment-low-score",
+        is_deleted=False,
+        created_at=c1.created_at + timedelta(minutes=1),
+        updated_at=c1.updated_at + timedelta(minutes=1),
+    )
+    fake_session.add(c1)
+    fake_session.add(c2)
+    fake_session.add(
+        CommentVote(
+            comment_id=c1.id,
+            user_id=voter.id,
+            vote=1,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: owner)
+
+    fallback_page = client.get(f"/post/{post.id}?comment_sort=not-valid")
+    assert fallback_page.status_code == 200
+    assert fallback_page.text.find("fallback-comment-high-score") < fallback_page.text.find("fallback-comment-low-score")
+    assert '<option value="hot" selected>' in fallback_page.text
 
 
 def test_comment_create_applies_cooldown(client_ctx):
