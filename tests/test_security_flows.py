@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.models import AuditLog, Post, User, utcnow
+from app.models import AuditLog, Post, PostComment, PostVote, User, utcnow
 from app.rate_limit import LoginRateLimiter
 from app.security import hash_password
 
@@ -25,6 +25,8 @@ class FakeSession:
         self.users_by_username = {}
         self.users_by_id = {}
         self.posts = {}
+        self.comments = {}
+        self.votes = {}
         self.audit_logs = []
         self.added = []
         self.commits = 0
@@ -48,6 +50,12 @@ class FakeSession:
         if "FROM audit_logs" in text:
             logs = sorted(self.audit_logs, key=lambda item: item.created_at, reverse=True)
             return _ExecResult(logs)
+        if "FROM post_comments" in text:
+            comments = sorted(self.comments.values(), key=lambda item: item.created_at)
+            return _ExecResult(comments)
+        if "FROM post_votes" in text:
+            votes = sorted(self.votes.values(), key=lambda item: item.created_at)
+            return _ExecResult(votes)
         if "FROM posts" in text:
             return _ExecResult(list(self.posts.values()))
         return _ExecResult([])
@@ -57,6 +65,10 @@ class FakeSession:
             return self.users_by_id.get(key)
         if model is Post:
             return self.posts.get(key)
+        if model is PostComment:
+            return self.comments.get(key)
+        if model is PostVote:
+            return self.votes.get(key)
         return None
 
     def add(self, obj):
@@ -66,6 +78,10 @@ class FakeSession:
             self.users_by_id[obj.id] = obj
         if isinstance(obj, Post):
             self.posts[obj.id] = obj
+        if isinstance(obj, PostComment):
+            self.comments[obj.id] = obj
+        if isinstance(obj, PostVote):
+            self.votes[obj.id] = obj
         if isinstance(obj, AuditLog):
             self.audit_logs.append(obj)
 
@@ -78,6 +94,10 @@ class FakeSession:
     def delete(self, obj):
         if isinstance(obj, Post):
             self.posts.pop(obj.id, None)
+        if isinstance(obj, PostComment):
+            self.comments.pop(obj.id, None)
+        if isinstance(obj, PostVote):
+            self.votes.pop(obj.id, None)
 
 
 def _extract_csrf_token(html: str) -> str:
@@ -675,6 +695,168 @@ def test_post_detail_renders_sanitized_markdown_and_copy_controls(client_ctx):
     assert "/static/vendor/katex/katex.min.css" in page.text
     assert "/static/vendor/katex/katex.min.js" in page.text
     assert "/static/vendor/katex/contrib/auto-render.min.js" in page.text
+
+
+def test_comment_create_redirects_to_login_when_unauthenticated(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+
+    response = client.post(f"/post/{post.id}/comments", data={"content": "hello"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_comment_create_requires_csrf_when_authenticated(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("commenter")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    client.get(f"/post/{post.id}")
+    response = client.post(f"/post/{post.id}/comments", data={"content": "hello"})
+    assert response.status_code == 403
+
+
+def test_comment_create_and_delete_flow_writes_audit_logs(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("comment-owner")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    create_response = client.post(
+        f"/post/{post.id}/comments",
+        data={"content": "first comment", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert create_response.status_code == 303
+    assert create_response.headers["location"] == f"/post/{post.id}#comments"
+
+    comments = list(fake_session.comments.values())
+    assert len(comments) == 1
+    comment = comments[0]
+    assert comment.author_user_id == writer.id
+    assert comment.is_deleted is False
+
+    delete_response = client.post(
+        f"/post/{post.id}/comments/{comment.id}/delete",
+        data={"csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert delete_response.status_code == 303
+    assert delete_response.headers["location"] == f"/post/{post.id}#comments"
+    assert comment.is_deleted is True
+    assert comment.content == ""
+
+    actions = [log.action for log in fake_session.audit_logs]
+    assert "comment_create" in actions
+    assert "comment_delete" in actions
+
+
+def test_comment_delete_requires_owner_or_admin(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    owner = _make_user("owner-comment")
+    other = _make_user("other-comment")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    comment = PostComment(
+        post_id=post.id,
+        author_user_id=owner.id,
+        author_username=owner.username,
+        content="hello",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(comment)
+
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: other)
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+    forbidden = client.post(
+        f"/post/{post.id}/comments/{comment.id}/delete",
+        data={"csrf_token": csrf_token},
+    )
+    assert forbidden.status_code == 403
+
+    admin = _make_user("admin-comment", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+    page_admin = client.get(f"/post/{post.id}")
+    csrf_token_admin = _extract_csrf_token(page_admin.text)
+    allowed = client.post(
+        f"/post/{post.id}/comments/{comment.id}/delete",
+        data={"csrf_token": csrf_token_admin},
+        follow_redirects=False,
+    )
+    assert allowed.status_code == 303
+    assert comment.is_deleted is True
+
+
+def test_vote_requires_login_and_csrf(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+
+    unauth = client.post(f"/post/{post.id}/vote", data={"vote": "up"}, follow_redirects=False)
+    assert unauth.status_code == 303
+    assert unauth.headers["location"] == "/login"
+
+    writer = _make_user("voter-1")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+    client.get(f"/post/{post.id}")
+    no_csrf = client.post(f"/post/{post.id}/vote", data={"vote": "up"})
+    assert no_csrf.status_code == 403
+
+
+def test_vote_switch_and_clear_updates_counts_and_audit(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    voter = _make_user("voter-2")
+    post = Post(title="p", prompt="p", response="r", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: voter)
+
+    page = client.get(f"/post/{post.id}")
+    csrf_token = _extract_csrf_token(page.text)
+
+    up = client.post(
+        f"/post/{post.id}/vote",
+        data={"vote": "up", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert up.status_code == 303
+    assert len(fake_session.votes) == 1
+    vote_obj = list(fake_session.votes.values())[0]
+    assert vote_obj.vote == 1
+
+    down = client.post(
+        f"/post/{post.id}/vote",
+        data={"vote": "down", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert down.status_code == 303
+    assert len(fake_session.votes) == 1
+    vote_obj = list(fake_session.votes.values())[0]
+    assert vote_obj.vote == -1
+
+    clear = client.post(
+        f"/post/{post.id}/vote",
+        data={"vote": "clear", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+    assert clear.status_code == 303
+    assert len(fake_session.votes) == 0
+
+    detail_page = client.get(f"/post/{post.id}")
+    assert "Upvotes: 0" in detail_page.text
+    assert "Downvotes: 0" in detail_page.text
+
+    actions = [log.action for log in fake_session.audit_logs]
+    assert "post_vote_set" in actions
+    assert "post_vote_clear" in actions
 
 
 def test_markdown_multiline_block_math_is_not_split_with_br(client_ctx):

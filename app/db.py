@@ -128,6 +128,77 @@ def apply_non_destructive_migrations() -> None:
                 """
             )
         )
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS post_comments (
+                    id UUID PRIMARY KEY,
+                    post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                    author_user_id UUID NULL REFERENCES users(id) ON DELETE SET NULL,
+                    author_username VARCHAR NULL,
+                    content TEXT NOT NULL,
+                    is_deleted BOOLEAN NOT NULL DEFAULT false,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_post_id ON post_comments(post_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_author_user_id ON post_comments(author_user_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_comments_created_at ON post_comments(created_at)"))
+        conn.execute(
+            text(
+                """
+                CREATE TABLE IF NOT EXISTS post_votes (
+                    id UUID PRIMARY KEY,
+                    post_id UUID NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    vote SMALLINT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+        )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_votes_post_id ON post_votes(post_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_post_votes_user_id ON post_votes(user_id)"))
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'uq_post_votes_post_user'
+                    ) THEN
+                        ALTER TABLE post_votes
+                        ADD CONSTRAINT uq_post_votes_post_user
+                        UNIQUE (post_id, user_id);
+                    END IF;
+                END $$;
+                """
+            )
+        )
+        conn.execute(
+            text(
+                """
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM pg_constraint
+                        WHERE conname = 'ck_post_votes_vote'
+                    ) THEN
+                        ALTER TABLE post_votes
+                        ADD CONSTRAINT ck_post_votes_vote
+                        CHECK (vote IN (-1, 1));
+                    END IF;
+                END $$;
+                """
+            )
+        )
 
 
 def bootstrap_admin() -> None:

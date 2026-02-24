@@ -937,6 +937,31 @@ select:focus {
   justify-self: start;
 }
 
+.interaction-section,
+.comments-section {
+  gap: var(--space-3);
+}
+
+.vote-stats {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.vote-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.comment-list {
+  margin-top: var(--space-2);
+}
+
+.comment-card {
+  gap: var(--space-3);
+}
+
 .delete-card {
   width: 100%;
   max-width: 44rem;

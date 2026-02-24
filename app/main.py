@@ -20,6 +20,8 @@ from app.models import (
     ROLE_OPTIONS,
     AuditLog,
     Post,
+    PostComment,
+    PostVote,
     User,
     utcnow,
 )
@@ -111,6 +113,7 @@ LOGIN_RATE_LIMITER = LoginRateLimiter(
 )
 THEME_COOKIE_NAME = "asklog_theme"
 AUDIT_PAGE_SIZE = 20
+COMMENT_MAX_LENGTH = 2000
 
 
 @app.on_event("startup")
@@ -348,6 +351,87 @@ def can_edit_post(user: User | None, post: Post) -> bool:
     if user.role == "admin":
         return True
     return user.role == "writer" and post.author_user_id == user.id
+
+
+def can_delete_comment(user: User | None, comment: PostComment) -> bool:
+    if user is None:
+        return False
+    if user.role == "admin":
+        return True
+    return user.role == "writer" and comment.author_user_id == user.id
+
+
+def get_post_comments(session: Session, post_id: UUID) -> list[PostComment]:
+    all_comments = session.exec(select(PostComment).order_by(PostComment.created_at.asc())).all()
+    return [comment for comment in all_comments if comment.post_id == post_id]
+
+
+def get_post_votes(session: Session, post_id: UUID) -> list[PostVote]:
+    all_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
+    return [vote for vote in all_votes if vote.post_id == post_id]
+
+
+def render_post_detail_page(
+    request: Request,
+    session: Session,
+    post: Post,
+    current_user: User | None,
+    *,
+    status_code: int = 200,
+    comment_error: str | None = None,
+):
+    comments = get_post_comments(session, post.id)
+    comments_view = []
+    for comment in comments:
+        if comment.is_deleted:
+            content_html = "<p>[deleted]</p>"
+        else:
+            content_html = render_markdown_safe(comment.content)
+        comments_view.append(
+            {
+                "comment": comment,
+                "content_html": content_html,
+                "can_delete": (not comment.is_deleted) and can_delete_comment(current_user, comment),
+            }
+        )
+
+    votes = get_post_votes(session, post.id)
+    upvote_count = sum(1 for vote in votes if vote.vote == 1)
+    downvote_count = sum(1 for vote in votes if vote.vote == -1)
+    my_vote = 0
+    if current_user is not None:
+        for vote in votes:
+            if vote.user_id == current_user.id:
+                my_vote = vote.vote
+
+    created_at_utc = post.created_at.astimezone(timezone.utc)
+    updated_at_utc = post.updated_at.astimezone(timezone.utc)
+    show_updated_at = abs((post.updated_at - post.created_at).total_seconds()) >= 60
+
+    return render_template(
+        request,
+        session,
+        "post.html",
+        {
+            "post": post,
+            "created_at_display": created_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
+            "updated_at_display": updated_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
+            "show_updated_at": show_updated_at,
+            "prompt_html": render_markdown_safe(post.prompt),
+            "response_html": render_markdown_safe(post.response),
+            "prompt_raw": post.prompt,
+            "response_raw": post.response,
+            "can_delete": can_delete_post(current_user, post),
+            "can_edit": can_edit_post(current_user, post),
+            "comments": comments_view,
+            "comment_error": comment_error,
+            "comment_max_length": COMMENT_MAX_LENGTH,
+            "upvote_count": upvote_count,
+            "downvote_count": downvote_count,
+            "my_vote": my_vote,
+        },
+        status_code=status_code,
+    )
 
 
 def parse_admin_date_or_400(raw: str, field_name: str) -> datetime | None:
@@ -624,27 +708,196 @@ def post_detail(post_id: UUID, request: Request, session: Session = Depends(get_
     if post is None:
         raise HTTPException(status_code=404, detail="Post not found")
     current_user = get_optional_user(request, session)
-    created_at_utc = post.created_at.astimezone(timezone.utc)
-    updated_at_utc = post.updated_at.astimezone(timezone.utc)
-    show_updated_at = abs((post.updated_at - post.created_at).total_seconds()) >= 60
+    return render_post_detail_page(request, session, post, current_user)
 
-    return render_template(
-        request,
+
+@app.post("/post/{post_id}/comments")
+def create_post_comment(
+    post_id: UUID,
+    request: Request,
+    content: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    require_csrf_or_403(request, csrf_token)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    clean_content = content.strip()
+    if not clean_content:
+        return render_post_detail_page(
+            request,
+            session,
+            post,
+            current_user,
+            status_code=400,
+            comment_error="comment content is required",
+        )
+    if len(clean_content) > COMMENT_MAX_LENGTH:
+        return render_post_detail_page(
+            request,
+            session,
+            post,
+            current_user,
+            status_code=400,
+            comment_error=f"comment is too long (max {COMMENT_MAX_LENGTH} characters)",
+        )
+
+    comment = PostComment(
+        post_id=post.id,
+        author_user_id=current_user.id,
+        author_username=current_user.username,
+        content=clean_content,
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    session.add(comment)
+    add_audit_log(
         session,
-        "post.html",
-        {
-            "post": post,
-            "created_at_display": created_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
-            "updated_at_display": updated_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
-            "show_updated_at": show_updated_at,
-            "prompt_html": render_markdown_safe(post.prompt),
-            "response_html": render_markdown_safe(post.response),
-            "prompt_raw": post.prompt,
-            "response_raw": post.response,
-            "can_delete": can_delete_post(current_user, post),
-            "can_edit": can_edit_post(current_user, post),
+        request,
+        action="comment_create",
+        result="success",
+        actor_user=current_user,
+        target_type="post_comment",
+        target_id=str(comment.id),
+        details={
+            "actor_role": current_user.role,
+            "post_id": str(post.id),
         },
     )
+    session.commit()
+    return RedirectResponse(url=f"/post/{post.id}#comments", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@app.post("/post/{post_id}/comments/{comment_id}/delete")
+def delete_post_comment(
+    post_id: UUID,
+    comment_id: UUID,
+    request: Request,
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    require_csrf_or_403(request, csrf_token)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    comment = session.get(PostComment, comment_id)
+    if comment is None or comment.post_id != post.id:
+        raise HTTPException(status_code=404, detail="Comment not found")
+    if not can_delete_comment(current_user, comment):
+        raise HTTPException(status_code=403, detail="not allowed to delete this comment")
+    if comment.is_deleted:
+        return RedirectResponse(url=f"/post/{post.id}#comments", status_code=status.HTTP_303_SEE_OTHER)
+
+    comment.is_deleted = True
+    comment.content = ""
+    comment.updated_at = utcnow()
+    session.add(comment)
+    add_audit_log(
+        session,
+        request,
+        action="comment_delete",
+        result="success",
+        actor_user=current_user,
+        target_type="post_comment",
+        target_id=str(comment.id),
+        details={
+            "actor_role": current_user.role,
+            "post_id": str(post.id),
+            "comment_author_user_id": str(comment.author_user_id) if comment.author_user_id else "",
+        },
+    )
+    session.commit()
+    return RedirectResponse(url=f"/post/{post.id}#comments", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@app.post("/post/{post_id}/vote")
+def vote_post(
+    post_id: UUID,
+    request: Request,
+    vote: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    require_csrf_or_403(request, csrf_token)
+
+    post = session.get(Post, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    clean_vote = vote.strip().lower()
+    if clean_vote not in {"up", "down", "clear"}:
+        raise HTTPException(status_code=400, detail="Invalid vote action")
+
+    votes = get_post_votes(session, post.id)
+    existing_vote = next((item for item in votes if item.user_id == current_user.id), None)
+    before_vote = existing_vote.vote if existing_vote else 0
+
+    if clean_vote == "clear":
+        if existing_vote is not None:
+            session.delete(existing_vote)
+        add_audit_log(
+            session,
+            request,
+            action="post_vote_clear",
+            result="success",
+            actor_user=current_user,
+            target_type="post",
+            target_id=str(post.id),
+            details={
+                "actor_role": current_user.role,
+                "post_id": str(post.id),
+                "vote_before": before_vote,
+                "vote_after": 0,
+            },
+        )
+        session.commit()
+        return RedirectResponse(url=f"/post/{post.id}#votes", status_code=status.HTTP_303_SEE_OTHER)
+
+    after_vote = 1 if clean_vote == "up" else -1
+    if existing_vote is None:
+        existing_vote = PostVote(
+            post_id=post.id,
+            user_id=current_user.id,
+            vote=after_vote,
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    else:
+        existing_vote.vote = after_vote
+        existing_vote.updated_at = utcnow()
+    session.add(existing_vote)
+    add_audit_log(
+        session,
+        request,
+        action="post_vote_set",
+        result="success",
+        actor_user=current_user,
+        target_type="post",
+        target_id=str(post.id),
+        details={
+            "actor_role": current_user.role,
+            "post_id": str(post.id),
+            "vote_before": before_vote,
+            "vote_after": after_vote,
+        },
+    )
+    session.commit()
+    return RedirectResponse(url=f"/post/{post.id}#votes", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.get("/post/{post_id}/edit")

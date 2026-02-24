@@ -93,6 +93,9 @@ Startup fails if required security env vars are missing.
 - `GET /new` create form (requires login)
 - `POST /new` create post (requires login + valid CSRF token, records author)
 - `GET /post/{id}` post detail
+- `POST /post/{id}/comments` create comment (requires login + valid CSRF token)
+- `POST /post/{id}/comments/{comment_id}/delete` delete comment (requires login + valid CSRF token + owner/admin)
+- `POST /post/{id}/vote` set/clear upvote-downvote (requires login + valid CSRF token)
 - `GET /post/{id}/edit` edit form (requires login + edit permission)
 - `POST /post/{id}/edit` update post (requires login + valid CSRF token + edit permission)
 - `GET /post/{id}/delete` delete confirmation page (requires login + delete permission)
@@ -112,10 +115,12 @@ Startup fails if required security env vars are missing.
 - Writing posts requires login. New posts store author user id + username snapshot.
 - Writers can delete only their own posts.
 - Writers can edit only their own posts.
+- Logged-in users can comment and vote (upvote/downvote) on posts.
+- Votes are per-user per-post and can be switched or cleared.
 - `writer` can browse and create posts after login.
 - `admin` can browse/create posts, manage users, and edit/delete any post.
 - Login is rate-limited by `IP + username` (default: 10 attempts per 10 minutes per app instance).
-- All state-changing POST forms use CSRF protection (`/login`, `/new`, `/post/{id}/edit`, `/post/{id}/delete`, `/logout`, `/admin/*`).
+- All state-changing POST forms use CSRF protection (`/login`, `/new`, `/post/{id}/comments`, `/post/{id}/comments/{comment_id}/delete`, `/post/{id}/vote`, `/post/{id}/edit`, `/post/{id}/delete`, `/logout`, `/admin/*`).
 - Admin audit page includes filters (`action`, `result`, `actor username`, date range) and pagination.
 
 ## Post display
