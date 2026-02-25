@@ -2,6 +2,29 @@
 
 Local prototype for storing human-posted AI prompts/responses.
 
+## Documentation Map
+- `docs/PROJECT_SNAPSHOT.md`
+  - Single-source architecture snapshot (modules, routes, schema, security, deployment, risks).
+- `docs/DECISIONS.md`
+  - ADR-lite decision log (what was chosen, why, tradeoffs, impacts).
+- `docs/HANDOFF.md`
+  - Append-only handoff history (what changed, validation, open items, next tasks).
+- `AGENTS.md`
+  - AI agent startup and update rules for this repository.
+
+## New Chat Bootstrap
+When starting a new chat, use this one-liner:
+
+```text
+Please bootstrap with AGENTS.md and summarize current architecture before proposing changes.
+```
+
+The expected read order is:
+1. `README.md`
+2. `docs/PROJECT_SNAPSHOT.md`
+3. `docs/HANDOFF.md`
+4. `docs/DECISIONS.md`
+
 ## Run (Docker Compose)
 1. Start services:
    ```bash
