@@ -2,7 +2,7 @@
 {% block title %}{{ post.title }} - AskLog{% endblock %}
 {% block content %}
   <section class="page-head">
-    <h1 class="page-title">{{ post.title }}</h1>
+    <h1 id="post-top" class="page-title">{{ post.title }}</h1>
   </section>
 
   <section class="card stack post-summary-card">
@@ -280,7 +280,7 @@
   <aside class="post-toc post-toc--floating card stack" aria-label="Post section navigation">
     <div class="post-toc-head">
       <h2 class="section-title">
-        <a class="post-toc-title-link" href="#votes">On This Page</a>
+        <a class="post-toc-title-link" href="#post-top">{{ post.title }}</a>
       </h2>
       <a class="post-toc-home-link" href="/">Home</a>
     </div>

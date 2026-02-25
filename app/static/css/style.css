@@ -692,6 +692,10 @@ select:focus {
   scroll-margin-top: 5.5rem;
 }
 
+.page-title[id] {
+  scroll-margin-top: 5.5rem;
+}
+
 .post-toc {
   padding: var(--space-4);
   gap: var(--space-3);
@@ -708,9 +712,13 @@ select:focus {
 
 .post-toc-title-link {
   display: inline-block;
+  max-width: 10.4rem;
   padding: 0.35rem 0.45rem;
   border-radius: var(--radius-sm);
   color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .post-toc-title-link:hover {
