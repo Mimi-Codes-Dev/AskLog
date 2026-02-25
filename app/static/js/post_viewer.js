@@ -178,6 +178,23 @@ function initPostSectionNav() {
     });
   });
 
+  const titleLink = toc.querySelector(".post-toc-title-link[href^='#']");
+  if (titleLink) {
+    const titleHref = titleLink.getAttribute("href") || "";
+    const titleId = decodeURIComponent(titleHref.replace(/^#/, ""));
+    const titleTarget = titleId ? document.getElementById(titleId) : null;
+    if (titleTarget) {
+      titleLink.addEventListener("click", (event) => {
+        event.preventDefault();
+        titleTarget.scrollIntoView({
+          behavior: reducedMotion ? "auto" : "smooth",
+          block: "start",
+        });
+        window.history.replaceState(null, "", `#${titleTarget.id}`);
+      });
+    }
+  }
+
   const visibleSectionIds = new Set();
   const updateActiveFromViewport = () => {
     if (visibleSectionIds.size) {
