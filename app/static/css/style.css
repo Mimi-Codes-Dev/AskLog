@@ -697,6 +697,56 @@ select:focus {
   gap: var(--space-3);
 }
 
+.post-toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0.2rem;
+  border-radius: var(--radius-sm);
+}
+
+.post-toc-title-link {
+  display: inline-block;
+  padding: 0.35rem 0.45rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+}
+
+.post-toc-title-link:hover {
+  text-decoration: none;
+  color: var(--color-primary);
+  background: var(--color-nav-hover);
+}
+
+.post-toc-title-link:focus-visible {
+  outline: 3px solid #bed8ff;
+  outline-offset: 1px;
+}
+
+.post-toc-home-link {
+  display: inline-block;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.post-toc-home-link:hover {
+  text-decoration: none;
+  color: #124596;
+  border-color: #9eb6da;
+}
+
+.post-toc-home-link:focus-visible {
+  outline: 3px solid #bed8ff;
+  outline-offset: 1px;
+}
+
 .post-toc--floating {
   position: fixed;
   top: clamp(5.5rem, 10vh, 7.5rem);
