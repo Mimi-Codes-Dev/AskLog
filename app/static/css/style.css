@@ -760,11 +760,12 @@ select:focus {
 }
 
 .post-toc--floating {
+  --toc-floating-inset: clamp(5.5rem, 10vh, 7.5rem);
   position: fixed;
-  top: clamp(5.5rem, 10vh, 7.5rem);
+  top: var(--toc-floating-inset);
   right: clamp(1rem, 4vw, 3rem);
   width: clamp(15rem, 18vw, 18rem);
-  max-height: calc(100vh - clamp(6rem, 12vh, 8rem));
+  max-height: calc(100vh - (var(--toc-floating-inset) * 2));
   overflow-y: auto;
   z-index: 20;
 }
