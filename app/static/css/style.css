@@ -711,9 +711,11 @@ select:focus {
 }
 
 .post-toc-title-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   max-width: 10.4rem;
-  padding: 0.35rem 0.45rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.45rem;
   border-radius: var(--radius-sm);
   color: var(--color-text);
   white-space: nowrap;
@@ -733,8 +735,10 @@ select:focus {
 }
 
 .post-toc-home-link {
-  display: inline-block;
-  padding: 0.35rem 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.3rem 0.65rem;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-surface-muted);
