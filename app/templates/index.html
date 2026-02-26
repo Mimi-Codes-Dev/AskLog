@@ -1,20 +1,79 @@
 {% extends "layout.html" %}
 {% block title %}AskLog - All Posts{% endblock %}
 {% block content %}
-  <h1 class="page-title">AskLog</h1>
-  {% if posts %}
+  <section class="index-head">
+    <div class="page-head">
+      <h1 class="page-title">AskLog</h1>
+      <p class="lead-inline">A clean archive for AI prompt and response write-ups.</p>
+    </div>
+    <div class="index-tools">
+      {% if is_search %}
+        <p class="meta index-sort-note">Search results are sorted by relevance.</p>
+      {% else %}
+        <form class="comment-sort-form" method="get" action="/">
+          <label for="post-sort">Sort</label>
+          <select id="post-sort" name="sort">
+            {% for value, label in sort_options %}
+              <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      {% endif %}
+      <form class="search-form" method="get" action="/">
+        <label class="sr-only" for="search-input">Search posts</label>
+        <input
+          id="search-input"
+          name="q"
+          type="search"
+          placeholder="Search title, tags, prompt, response"
+          value="{{ q }}"
+        />
+        <button class="btn btn--primary" type="submit">Search</button>
+        {% if is_search %}
+          <a class="btn btn--secondary" href="/">Clear</a>
+        {% endif %}
+      </form>
+    </div>
+  </section>
+  {% if post_cards %}
     <section class="stack">
-      {% for post in posts %}
-        <article class="card">
+      {% for item in post_cards %}
+        <article class="card card--post card--clickable">
           <div class="card-head">
-            <a href="/post/{{ post.id }}"><strong>{{ post.title }}</strong></a>
-            <span class="status-badge status-{{ post.status }}">{{ post.status }}</span>
+            <a class="post-title-link" href="/post/{{ item.post.id }}"><strong>{{ item.post.title }}</strong></a>
           </div>
-          <div class="meta">Created: {{ post.created_at }}</div>
+          <div class="meta">
+            Created:
+            <time data-localize="datetime" datetime="{{ item.post.created_at.isoformat() }}">{{ item.post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+            | By: {{ item.post.author_username or "unknown" }}
+            | Votes {{ "%+d"|format(item.vote_score) }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
+          </div>
         </article>
       {% endfor %}
     </section>
+    {% if total_pages > 1 %}
+      <nav class="pagination" aria-label="Post list pagination">
+        <div class="pagination-actions">
+          {% if has_prev %}
+            <a class="btn btn--secondary" href="{{ prev_url }}">Previous</a>
+          {% endif %}
+        </div>
+        <p class="pagination-info">Page {{ page }} of {{ total_pages }}</p>
+        <div class="pagination-actions pagination-actions--end">
+          {% if has_next %}
+            <a class="btn btn--secondary" href="{{ next_url }}">Next</a>
+          {% endif %}
+        </div>
+      </nav>
+    {% endif %}
   {% else %}
-    <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
+    {% if is_search %}
+      <p class="empty">No results for "<strong>{{ q }}</strong>". <a href="/">Clear search</a>.</p>
+    {% else %}
+      <p class="empty">No posts yet. <a href="/new">Create one</a>.</p>
+    {% endif %}
   {% endif %}
+{% endblock %}
+{% block page_scripts %}
+  <script src="/static/js/index_viewer.js"></script>
 {% endblock %}

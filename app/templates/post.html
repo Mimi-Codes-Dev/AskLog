@@ -1,86 +1,304 @@
 {% extends "layout.html" %}
 {% block title %}{{ post.title }} - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">{{ post.title }}</h1>
-  <section class="card stack">
+  <section class="page-head">
+    <h1 id="post-top" class="page-title">{{ post.title }}</h1>
+  </section>
+
+  <section class="card stack post-summary-card">
     <div class="card-head">
-      <span class="status-badge status-{{ post.status }}">{{ post.status }}</span>
-      <span class="meta">Created: {{ post.created_at }} | Updated: {{ post.updated_at }}</span>
+      <span class="meta">
+        Created:
+        <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ created_at_display }}</time>
+        {% if show_updated_at %}
+          | Updated:
+          <time data-localize="datetime" datetime="{{ post.updated_at.isoformat() }}">{{ updated_at_display }}</time>
+        {% endif %}
+      </span>
     </div>
-    <div class="data-grid">
+    <div class="data-grid post-meta-grid">
+      <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
       <div><strong>Model:</strong> {{ post.model or "-" }}</div>
       <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
       <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>
     </div>
+    {% if can_edit or can_delete %}
+      <div class="post-summary-actions">
+        {% if can_edit %}
+          <a class="btn btn--secondary" href="/post/{{ post.id }}/edit">Edit Post</a>
+        {% endif %}
+        {% if can_delete %}
+          <a class="btn btn--danger" href="/post/{{ post.id }}/delete">Delete Post</a>
+        {% endif %}
+      </div>
+    {% endif %}
   </section>
 
-  <section class="page-section stack">
-    <h2>Prompt</h2>
-    <div class="mono">{{ post.prompt }}</div>
-  </section>
-
-  <section class="page-section stack">
-    <h2>Response</h2>
-    <div class="mono">{{ post.response }}</div>
-  </section>
-
-  <section class="page-section stack">
-    <h2>Verifications</h2>
-  {% if verifications %}
-    {% for v in verifications %}
-      <article class="card">
-        <div class="card-head">
-          <strong>{{ v.reviewer_name }}</strong>
-          <span class="status-badge status-{{ v.new_status }}">{{ v.new_status }}</span>
+  <section id="votes" class="page-section stack interaction-section">
+        <div class="section-head">
+          <h2>Votes</h2>
         </div>
-        <div class="meta">At: {{ v.created_at }}</div>
-        <div><strong>Checklist keys:</strong>
-          {% if v.checklist %}
-            {{ v.checklist.keys() | list | join(", ") }}
-          {% else %}
-            -
-          {% endif %}
+        <div class="vote-stats">
+          <span class="status-pill status-pill--active">Upvotes: {{ upvote_count }}</span>
+          <span class="status-pill status-pill--disabled">Downvotes: {{ downvote_count }}</span>
         </div>
-        <div><strong>Note:</strong> {{ v.note or "-" }}</div>
-      </article>
-    {% endfor %}
-  {% else %}
-    <p class="empty">No verifications yet.</p>
-  {% endif %}
-  </section>
+        {% if current_user %}
+          <div class="vote-actions">
+            <form method="post" action="/post/{{ post.id }}/vote">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+              <input type="hidden" name="vote" value="up" />
+              <button class="btn {{ 'btn--primary' if my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+            </form>
+            <form method="post" action="/post/{{ post.id }}/vote">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+              <input type="hidden" name="vote" value="down" />
+              <button class="btn {{ 'btn--danger' if my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+            </form>
+            <form method="post" action="/post/{{ post.id }}/vote">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+              <input type="hidden" name="vote" value="clear" />
+              <button class="btn btn--secondary" type="submit">Clear</button>
+            </form>
+          </div>
+        {% else %}
+          <p class="meta">Login to vote on this post.</p>
+        {% endif %}
+      </section>
 
-  <section class="page-section stack">
-  <h2>Add Verification</h2>
-  {% if current_user and can_verify %}
-    <p class="meta">Submitting as <strong>{{ current_user.username }}</strong> ({{ current_user.role }}).</p>
-    <div class="card">
-      <form class="form" method="post" action="/post/{{ post.id }}/verify">
-        <div class="field">
-          <label for="new_status">New status</label>
-          <select id="new_status" name="new_status" required>
-            {% for s in allowed_statuses %}
-              <option value="{{ s }}">{{ s }}</option>
-            {% endfor %}
-          </select>
-        </div>
+      {% for block in content_blocks %}
+        <section id="prompt-{{ block.position }}" class="page-section stack content-section">
+          <div class="section-head">
+            <h2>{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</h2>
+            <button
+              type="button"
+              class="btn btn--secondary copy-btn"
+              data-copy-source="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}"
+            >
+              Copy Prompt
+            </button>
+          </div>
+          <div class="rendered-markdown">{{ block.prompt_html | safe }}</div>
+          <textarea id="{{ 'prompt-raw' if loop.first else 'prompt-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.prompt_raw }}</textarea>
+        </section>
 
-        <div class="field">
-          <label for="checklist_keys">Checklist keys (comma separated)</label>
-          <input id="checklist_keys" name="checklist_keys" placeholder="concept_ok,runnable,cites_sources,warns_risks" />
-        </div>
+        <section id="response-{{ block.position }}" class="page-section stack content-section">
+          <div class="section-head">
+            <h2>{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</h2>
+            <button
+              type="button"
+              class="btn btn--secondary copy-btn"
+              data-copy-source="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}"
+            >
+              Copy Response
+            </button>
+          </div>
+          <div class="rendered-markdown">{{ block.response_html | safe }}</div>
+          <textarea id="{{ 'response-raw' if loop.first else 'response-raw-' ~ block.position }}" class="copy-source" hidden>{{ block.response_raw }}</textarea>
+        </section>
+      {% endfor %}
 
-        <div class="field">
-          <label for="note">Note</label>
-          <textarea id="note" name="note"></textarea>
-        </div>
-
-        <button class="btn btn--primary" type="submit">Submit Verification</button>
+  <section id="comments" class="page-section stack comments-section">
+    <div class="section-head comments-head">
+      <h2>Comments</h2>
+      <form class="comment-sort-form" method="get" action="/post/{{ post.id }}">
+        <label for="comment-sort">Sort</label>
+        <select id="comment-sort" name="comment_sort">
+          <option value="hot" {% if comment_sort == "hot" %}selected{% endif %}>Hot</option>
+          <option value="newest" {% if comment_sort == "newest" %}selected{% endif %}>Newest</option>
+          <option value="oldest" {% if comment_sort == "oldest" %}selected{% endif %}>Oldest</option>
+        </select>
+        <noscript>
+          <button class="btn btn--secondary" type="submit">Apply</button>
+        </noscript>
       </form>
     </div>
-  {% elif current_user %}
-    <p class="empty">You are signed in as {{ current_user.role }}. Only <code>expert</code> or <code>admin</code> can verify.</p>
-  {% else %}
-    <p class="empty">Please <a href="/login">login</a> as <code>expert</code> or <code>admin</code> to add verification.</p>
-  {% endif %}
+    {% if current_user %}
+      {% if comment_error %}
+        <p class="error">{{ comment_error }}</p>
+      {% endif %}
+      <article class="card stack">
+        <form class="form" method="post" action="/post/{{ post.id }}/comments">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+          <div class="field">
+            <label for="comment-content">Add comment</label>
+            <textarea id="comment-content" name="content" maxlength="{{ comment_max_length }}" required></textarea>
+            <p class="meta">Max {{ comment_max_length }} characters.</p>
+          </div>
+          <button class="btn btn--primary" type="submit">Post Comment</button>
+        </form>
+      </article>
+    {% else %}
+      <p class="meta">Login to add a comment.</p>
+    {% endif %}
+
+    {% if comments %}
+      <div class="stack comment-list">
+        {% for item in comments %}
+          <article class="card stack comment-card" id="comment-{{ item.comment.id }}">
+            <div class="card-head">
+              <strong>{{ item.comment.author_username or "unknown" }}</strong>
+              <span class="meta">
+                <time data-localize="datetime" datetime="{{ item.comment.created_at.isoformat() }}">{{ item.comment.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+              </span>
+            </div>
+            <div class="rendered-markdown">{{ item.content_html | safe }}</div>
+            <div class="comment-vote-stats meta">
+              Votes {{ item.vote_score }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
+            </div>
+            <div class="comment-actions">
+              {% if current_user and not item.comment.is_deleted %}
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <input type="hidden" name="vote" value="up" />
+                  <button class="btn {{ 'btn--primary' if item.my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+                </form>
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <input type="hidden" name="vote" value="down" />
+                  <button class="btn {{ 'btn--danger' if item.my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+                </form>
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <input type="hidden" name="vote" value="clear" />
+                  <button class="btn btn--secondary" type="submit">Clear</button>
+                </form>
+                <button
+                  class="btn btn--secondary comment-reply-toggle"
+                  type="button"
+                  data-reply-target="reply-form-{{ item.comment.id }}"
+                >
+                  Reply
+                </button>
+              {% endif %}
+              {% if item.replies %}
+                <button
+                  class="btn btn--secondary comment-collapse-toggle"
+                  type="button"
+                  data-collapse-target="reply-list-{{ item.comment.id }}"
+                >
+                  Collapse Replies
+                </button>
+              {% endif %}
+              {% if item.can_delete %}
+                <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/delete">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                  <button class="btn btn--danger" type="submit">Delete Comment</button>
+                </form>
+              {% endif %}
+            </div>
+
+            {% if current_user and not item.comment.is_deleted %}
+              <form id="reply-form-{{ item.comment.id }}" class="form comment-reply-form" method="post" action="/post/{{ post.id }}/comments" hidden>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                <input type="hidden" name="parent_comment_id" value="{{ item.comment.id }}" />
+                <div class="field">
+                  <label for="reply-content-{{ item.comment.id }}">Reply</label>
+                  <textarea
+                    id="reply-content-{{ item.comment.id }}"
+                    name="content"
+                    maxlength="{{ comment_max_length }}"
+                    required
+                  ></textarea>
+                </div>
+                <div class="button-row">
+                  <button class="btn btn--primary" type="submit">Post Reply</button>
+                  <button
+                    class="btn btn--secondary comment-reply-toggle"
+                    type="button"
+                    data-reply-target="reply-form-{{ item.comment.id }}"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            {% endif %}
+
+            {% if item.replies %}
+              <div id="reply-list-{{ item.comment.id }}" class="stack comment-reply-list">
+                {% for reply in item.replies %}
+                  <article class="card stack comment-reply-card" id="comment-{{ reply.comment.id }}">
+                    <div class="card-head">
+                      <strong>{{ reply.comment.author_username or "unknown" }}</strong>
+                      <span class="meta">
+                        <time data-localize="datetime" datetime="{{ reply.comment.created_at.isoformat() }}">{{ reply.comment.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+                      </span>
+                    </div>
+                    <div class="rendered-markdown">{{ reply.content_html | safe }}</div>
+                    <div class="comment-vote-stats meta">
+                      Votes {{ reply.vote_score }} (↑{{ reply.vote_up_count }} / ↓{{ reply.vote_down_count }})
+                    </div>
+                    <div class="comment-actions">
+                      {% if current_user and not reply.comment.is_deleted %}
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <input type="hidden" name="vote" value="up" />
+                          <button class="btn {{ 'btn--primary' if reply.my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+                        </form>
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <input type="hidden" name="vote" value="down" />
+                          <button class="btn {{ 'btn--danger' if reply.my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+                        </form>
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <input type="hidden" name="vote" value="clear" />
+                          <button class="btn btn--secondary" type="submit">Clear</button>
+                        </form>
+                      {% endif %}
+                      {% if reply.can_delete %}
+                        <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/delete">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
+                          <button class="btn btn--danger" type="submit">Delete Comment</button>
+                        </form>
+                      {% endif %}
+                    </div>
+                  </article>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="empty">No comments yet.</p>
+    {% endif %}
   </section>
+
+  <aside class="post-toc post-toc--floating card stack" aria-label="Post section navigation">
+    <div class="post-toc-head">
+      <h2 class="section-title">
+        <a class="post-toc-title-link" href="#post-top">{{ post.title }}</a>
+      </h2>
+      <a class="post-toc-home-link" href="/">Home</a>
+    </div>
+    <nav>
+      <ul class="post-toc-list">
+        <li><a class="post-toc-link" href="#votes">Votes</a></li>
+        {% for block in content_blocks %}
+          <li><a class="post-toc-link" href="#prompt-{{ block.position }}">{{ "Prompt" if content_blocks|length == 1 else "Prompt #" ~ block.position }}</a></li>
+          <li><a class="post-toc-link" href="#response-{{ block.position }}">{{ "Response" if content_blocks|length == 1 else "Response #" ~ block.position }}</a></li>
+        {% endfor %}
+        <li><a class="post-toc-link" href="#comments">Comments</a></li>
+      </ul>
+    </nav>
+  </aside>
+{% endblock %}
+{% block page_scripts %}
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
+  <script src="/static/vendor/katex/katex.min.js"></script>
+  <script src="/static/vendor/katex/contrib/auto-render.min.js"></script>
+  <script src="/static/js/post_viewer.js"></script>
 {% endblock %}

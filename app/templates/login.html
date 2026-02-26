@@ -1,23 +1,31 @@
 {% extends "layout.html" %}
 {% block title %}Login - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">Login</h1>
-  {% if error %}
-    <p class="error">{{ error }}</p>
-  {% endif %}
-  <section class="card">
-    <form class="form" method="post" action="/login">
-      <div class="field">
-        <label for="username">Username</label>
-        <input id="username" name="username" required />
-      </div>
+  <div class="auth-page">
+    <section class="auth-shell">
+      <section class="page-head page-head--compact auth-head">
+        <h1 class="page-title">Login</h1>
+        <p class="lead-inline">Sign in to create and manage AskLog posts.</p>
+      </section>
+      {% if error %}
+        <p class="error">{{ error }}</p>
+      {% endif %}
+      <section class="card form-card form-card--narrow">
+        <form class="form" method="post" action="/login">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" name="username" required />
+          </div>
 
-      <div class="field">
-        <label for="password">Password</label>
-        <input id="password" name="password" type="password" required />
-      </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" required />
+          </div>
 
-      <button class="btn btn--primary" type="submit">Login</button>
-    </form>
-  </section>
+          <button class="btn btn--primary" type="submit">Login</button>
+        </form>
+      </section>
+    </section>
+  </div>
 {% endblock %}

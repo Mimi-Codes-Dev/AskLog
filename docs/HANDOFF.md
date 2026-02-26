@@ -1,0 +1,72 @@
+# AskLog Handoff Log
+
+## 2026-02-26 - Local/staging safety baseline for production isolation
+- What changed:
+  - Added runtime environment separation controls and startup DB host guard:
+    - `ASKLOG_RUNTIME_ENV`
+    - `ASKLOG_PRODUCTION_DB_HOSTS`
+  - Updated local compose defaults to safer local behavior (`TRUST_VERCEL_HEADERS=false`).
+  - Added local seed script for repeatable manual smoke testing:
+    - `scripts/seed_local_data.py`
+  - Updated environment/deployment guidance in `README.md`.
+  - Added/updated tests for DB guard behavior in `tests/test_db_init.py`.
+- Files touched:
+  - `app/db.py`
+  - `tests/test_db_init.py`
+  - `compose.yml`
+  - `.env.example`
+  - `README.md`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `scripts/seed_local_data.py`
+- Validation performed:
+  - Static review of DB URL resolution and guard branch logic.
+  - Added unit tests for guard allow/block behavior by runtime env and host.
+- Open items:
+  - Add staging runbook with exact Vercel Preview + Neon branch wiring screenshots/steps.
+  - Consider CI check enforcing non-empty `ASKLOG_PRODUCTION_DB_HOSTS` in staging/prod pipelines.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Configure preview/prod env vars in Vercel using separate Neon branches.
+  - Verify startup guard by intentionally setting staging runtime + prod host in a dry-run deployment.
+- Risks/notes:
+  - Guard relies on host matching and does not validate branch-level intent inside Neon.
+
+## 2026-02-25 - Baseline project snapshot and handoff docs established
+- What changed:
+  - Added durable project context docs:
+    - `docs/PROJECT_SNAPSHOT.md`
+    - `docs/DECISIONS.md`
+    - `docs/HANDOFF.md`
+    - root `AGENTS.md`
+  - Updated `README.md` with documentation entrypoints and new chat bootstrap guidance.
+- Files touched:
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+  - `AGENTS.md`
+  - `README.md`
+- Validation performed:
+  - Manual consistency check against current code in:
+    - `app/main.py`, `app/db.py`, `app/models.py`, `app/security.py`, `app/rate_limit.py`
+    - templates/JS files
+    - tests and deployment configs
+- Open items:
+  - Replace in-memory login limiter with shared store (Redis) for multi-instance consistency.
+  - Decide timing for manual destructive cleanup of legacy post columns.
+  - Consider splitting `app/main.py` into route modules for maintainability.
+- Next recommended tasks:
+  - Keep this handoff file append-only by date.
+  - Require snapshot+handoff update in every architecture-affecting PR.
+  - Add lightweight CI check to ensure required docs exist and are linked from `README.md`.
+- Risks/notes:
+  - If docs are not updated with each functional change, future chats may rely on stale architecture assumptions.
+
+## Handoff Entry Template
+- Date:
+- What changed:
+- Files touched:
+- Validation performed:
+- Open items:
+- Next recommended tasks:
+- Risks/notes:

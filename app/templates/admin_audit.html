@@ -1,0 +1,94 @@
+{% extends "layout.html" %}
+{% block title %}Audit Logs - AskLog{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <h1 class="page-title">Audit Logs</h1>
+    <p class="lead-inline">Inspect security-relevant events and administrative actions.</p>
+    <p class="meta">
+      <a href="/admin">Admin Dashboard</a>
+      |
+      <a href="/admin/users">User Management</a>
+    </p>
+  </section>
+
+  <section id="audit-logs" class="stack admin-section">
+    <article class="card stack">
+      <h2 class="section-title">Filters</h2>
+      <form class="form audit-filter-form" method="get" action="/admin/audit">
+        <div class="field">
+          <label for="audit-action">Action</label>
+          <select id="audit-action" name="audit_action">
+            <option value="">All actions</option>
+            {% for option in audit_actions %}
+              <option value="{{ option }}" {% if option == audit_action %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="audit-result">Result</label>
+          <select id="audit-result" name="audit_result">
+            <option value="">All results</option>
+            {% for option in audit_results %}
+              <option value="{{ option }}" {% if option == audit_result %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="audit-actor">Actor username</label>
+          <input id="audit-actor" name="audit_actor" value="{{ audit_actor }}" placeholder="contains..." />
+        </div>
+        <div class="field">
+          <label for="audit-from">From date</label>
+          <input id="audit-from" name="audit_from" type="date" value="{{ audit_from }}" />
+        </div>
+        <div class="field">
+          <label for="audit-to">To date</label>
+          <input id="audit-to" name="audit_to" type="date" value="{{ audit_to }}" />
+        </div>
+        <div class="button-row">
+          <button class="btn btn--primary" type="submit">Apply Filters</button>
+          <a class="btn btn--secondary" href="/admin/audit">Clear</a>
+        </div>
+      </form>
+    </article>
+
+    {% if audit_logs %}
+      <div class="stack audit-log-list">
+        {% for log in audit_logs %}
+          <article class="card stack audit-log-card">
+            <div class="card-head">
+              <strong>{{ log.action }}</strong>
+              <span class="meta">{{ log.result }}</span>
+            </div>
+            <div class="data-grid audit-meta">
+              <div><strong>At:</strong> <time data-localize="datetime" datetime="{{ log.created_at.isoformat() }}">{{ log.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time></div>
+              <div><strong>Actor:</strong> {{ log.actor_username or "-" }}</div>
+              <div><strong>Target:</strong> {{ log.target_type or "-" }} / {{ log.target_id or "-" }}</div>
+              <div><strong>IP:</strong> {{ log.ip or "-" }}</div>
+            </div>
+            <details class="audit-details">
+              <summary>View details JSON</summary>
+              <pre>{{ log.details | tojson(indent=2) }}</pre>
+            </details>
+          </article>
+        {% endfor %}
+      </div>
+
+      <nav class="pagination" aria-label="Audit log pagination">
+        <div class="pagination-actions">
+          {% if audit_prev_url %}
+            <a class="btn btn--secondary" href="{{ audit_prev_url }}">Previous</a>
+          {% endif %}
+        </div>
+        <p class="pagination-info">Page {{ audit_page }} of {{ audit_total_pages }} ({{ audit_total }} records)</p>
+        <div class="pagination-actions pagination-actions--end">
+          {% if audit_next_url %}
+            <a class="btn btn--secondary" href="{{ audit_next_url }}">Next</a>
+          {% endif %}
+        </div>
+      </nav>
+    {% else %}
+      <p class="empty">No audit logs found for current filters.</p>
+    {% endif %}
+  </section>
+{% endblock %}

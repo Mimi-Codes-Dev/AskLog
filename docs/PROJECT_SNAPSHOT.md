@@ -1,0 +1,123 @@
+# AskLog Project Snapshot
+
+Last updated: 2026-02-26
+
+## 1) Product Goal
+- AskLog is a FastAPI web app for storing and browsing human-written AI prompt/response posts.
+- The app does not generate AI output. It archives and manages user-submitted content.
+
+## 2) System Architecture
+- Runtime stack:
+  - Backend: FastAPI + SQLModel + SQLAlchemy
+  - Database: PostgreSQL
+  - Templates: Jinja2 SSR
+  - Frontend behavior: vanilla JS
+- Entrypoints:
+  - Local/container: `app.main:app`
+  - Vercel serverless: `api/index.py` -> imports `app.main:app`
+- Main flow:
+  - HTTP request -> route handler in `app/main.py`
+  - business logic + permission checks
+  - DB access through `Session` from `app/db.py`
+  - render Jinja template or redirect
+
+## 3) Module Map
+- `app/main.py`: routes, authorization checks, CSRF/session validation, search/sort logic, audit logging.
+- `app/db.py`: engine init, startup migrations, legacy data backfill, bootstrap admin creation.
+- `app/models.py`: SQLModel tables and DB constraints.
+- `app/security.py`: password hash/verify, password policy, signed session token, signed CSRF token.
+- `app/rate_limit.py`: in-memory login rate limiter (`IP + username` key).
+- `app/templates/*.html`: SSR pages for index/post/login/admin flows.
+- `app/static/js/*.js`: theme toggle, localized time, post page interactions, prompt/response block editor.
+- `app/static/css/style.css`: design tokens and page/component styles (light/dark theme).
+- `scripts/seed_local_data.py`: creates deterministic local writer + sample post for smoke testing.
+
+## 4) Public HTTP Surface
+- Public routes:
+  - `GET /`
+  - `GET /about`
+  - `GET /post/{post_id}`
+  - `GET /login`
+- Authenticated writer/admin routes:
+  - `GET/POST /new`
+  - `GET/POST /post/{post_id}/edit`
+  - `GET/POST /post/{post_id}/delete`
+  - `POST /post/{post_id}/vote`
+  - `POST /post/{post_id}/comments`
+  - `POST /post/{post_id}/comments/{comment_id}/delete`
+  - `POST /post/{post_id}/comments/{comment_id}/vote`
+  - `POST /logout`
+- Admin-only routes:
+  - `GET /admin`
+  - `GET /admin/users`
+  - `GET /admin/audit`
+  - `POST /admin/users/create`
+  - `POST /admin/users/{user_id}/role`
+  - `POST /admin/users/{user_id}/disable`
+  - `POST /admin/users/{user_id}/enable`
+
+## 5) Data Model Snapshot
+- `users`: account identity, bcrypt password hash, role (`writer|admin`), active flag.
+- `posts`: post metadata (title/model/model_version/tags), author snapshot (`author_user_id`, `author_username`).
+- `post_prompt_response_blocks`: ordered prompt/response segments per post (`position >= 1`, unique `(post_id, position)`).
+- `post_comments`: comments and one-level replies via `parent_comment_id`.
+- `post_votes`: per-user per-post vote (`-1|1`) with unique `(post_id, user_id)`.
+- `comment_votes`: per-user per-comment vote (`-1|1`) with unique `(comment_id, user_id)`.
+- `comment_cooldowns`: per-user per-post last comment timestamp (enforces cooldown).
+- `audit_logs`: security/admin/post action trail with actor/target/result/ip/user_agent/details.
+
+## 6) Security Controls
+- Session/auth:
+  - signed session cookie (`ASKLOG_SESSION_SECRET` required, >= 32 chars)
+  - inactive users are treated as unauthenticated
+- CSRF:
+  - signed CSRF cookie + form token match for all state-changing POST endpoints
+- Password policy:
+  - min length + upper/lower/digit/symbol + common-password denylist
+- Rate limit:
+  - login throttle by `IP + username` in memory
+- Proxy/header trust:
+  - only trust `X-Forwarded-*` if peer IP matches `ASKLOG_TRUSTED_PROXY_CIDRS`
+  - Vercel requests can use `x-real-ip`/`x-forwarded-proto`
+- Response security headers:
+  - CSP, HSTS (when HTTPS/secure), X-Frame-Options, X-Content-Type-Options, Referrer-Policy
+
+## 7) Search, Sort, and Rendering Behavior
+- Index search (`q`):
+  - PostgreSQL full-text search on post title/tags plus prompt/response blocks.
+  - relevance ranking uses weighted expression from post + block rank.
+- Index sort (no `q`):
+  - `latest` (default), `hot` (vote score), `comments` (non-deleted comment count).
+- Post detail:
+  - markdown sanitized by bleach allowlist.
+  - KaTeX math rendering in `.rendered-markdown`.
+  - code block language badge + copy button via client JS.
+- Comments:
+  - top-level sort supports `hot|newest|oldest`.
+  - only one reply level is allowed.
+
+## 8) Deployment and Runtime
+- Local/dev:
+  - `compose.yml` starts `db` + `web`.
+  - app served by `uvicorn app.main:app --reload`.
+- Vercel:
+  - `vercel.json` routes all requests to `api/index.py`.
+  - `includeFiles` ensures `app/**` is bundled.
+- Runtime environments:
+  - `ASKLOG_RUNTIME_ENV=local|staging|production` controls deployment context.
+  - non-production runtime can block startup when DB host matches protected host list (`ASKLOG_PRODUCTION_DB_HOSTS`).
+- Database URL resolution order:
+  - `DATABASE_URL_UNPOOLED` -> `POSTGRES_URL_NON_POOLING` -> `DATABASE_URL` -> local default.
+
+## 9) Known Risks / Constraints
+- `LoginRateLimiter` is process-local memory; behavior diverges across multi-instance deployments.
+- `app/main.py` is large (all routes + many helpers), increasing change coupling risk.
+- Legacy destructive cleanup (`apply_destructive_post_content_cleanup`) exists but is intentionally not called by startup.
+- Current comment tree depth is intentionally limited to one reply level.
+- DB host guard only applies when `ASKLOG_PRODUCTION_DB_HOSTS` is configured; keep this list maintained per environment.
+
+## 10) Current Testing Baseline
+- `tests/test_db_init.py`:
+  - verifies startup init path avoids destructive cleanup.
+- `tests/test_security_flows.py`:
+  - CSRF coverage, auth/admin flows, route protections, proxy trust behavior, SQL query-shape checks for search/sort.

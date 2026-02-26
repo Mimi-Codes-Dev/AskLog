@@ -1,18 +1,57 @@
 {% extends "layout.html" %}
 {% block title %}User Admin - AskLog{% endblock %}
 {% block content %}
-  <h1 class="page-title">User Management</h1>
+  <section class="page-head">
+    <h1 class="page-title">User Management</h1>
+    <p class="lead-inline">Create accounts, update role assignment, and control user access.</p>
+    <p class="meta">
+      <a href="/admin">Admin Dashboard</a>
+      |
+      <a href="/admin/audit">Open Audit Logs</a>
+    </p>
+  </section>
+  <article class="card stack admin-create-card">
+    <h2 class="section-title">Create User</h2>
+    {% if user_error %}
+      <p class="error">{{ user_error }}</p>
+    {% endif %}
+    <form class="form" method="post" action="/admin/users/create">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="field">
+        <label for="new-username">Username</label>
+        <input id="new-username" name="username" required />
+      </div>
+      <div class="field">
+        <label for="new-password">Password</label>
+        <input id="new-password" name="password" type="password" required />
+        <p class="meta">Minimum 12 characters.</p>
+      </div>
+      <div class="field">
+        <label for="new-role">Role</label>
+        <select id="new-role" name="role">
+          {% for role in role_options %}
+            <option value="{{ role }}">{{ role }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn btn--primary" type="submit">Create User</button>
+    </form>
+  </article>
+
   {% if users %}
-    <section class="stack">
+    <section class="stack admin-user-list">
       {% for u in users %}
-        <article class="card stack">
+        <article class="card stack admin-user-card">
           <div class="card-head">
             <strong>{{ u.username }}</strong>
-            <span class="meta">{{ "active" if u.is_active else "disabled" }}</span>
+            <span class="status-pill {{ 'status-pill--active' if u.is_active else 'status-pill--disabled' }}">{{ "active" if u.is_active else "disabled" }}</span>
           </div>
-          <p class="meta">role={{ u.role }} | created={{ u.created_at }}</p>
+          <p class="meta">
+            role={{ u.role }} | created=<time data-localize="datetime" datetime="{{ u.created_at.isoformat() }}">{{ u.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+          </p>
 
           <form class="form" method="post" action="/admin/users/{{ u.id }}/role">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <div class="field">
               <label for="role-{{ u.id }}">Role</label>
               <select id="role-{{ u.id }}" name="role">
@@ -25,11 +64,13 @@
           </form>
 
           {% if u.is_active %}
-            <form method="post" action="/admin/users/{{ u.id }}/disable">
+            <form class="admin-action-form" method="post" action="/admin/users/{{ u.id }}/disable">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="btn btn--danger" type="submit">Disable</button>
             </form>
           {% else %}
-            <form method="post" action="/admin/users/{{ u.id }}/enable">
+            <form class="admin-action-form" method="post" action="/admin/users/{{ u.id }}/enable">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button class="btn btn--secondary" type="submit">Enable</button>
             </form>
           {% endif %}

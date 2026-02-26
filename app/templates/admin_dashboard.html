@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block title %}Admin Dashboard - AskLog{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <h1 class="page-title">Admin Dashboard</h1>
+    <p class="lead-inline">Admin-only area for user administration and security monitoring.</p>
+  </section>
+
+  <section class="admin-dashboard-grid">
+    <article class="card stack admin-dashboard-card">
+      <h2 class="section-title">Users</h2>
+      <p class="meta">Create accounts, assign roles, and enable or disable access.</p>
+      <div class="button-row">
+        <a class="btn btn--primary" href="/admin/users">Open User Management</a>
+      </div>
+    </article>
+    <article class="card stack admin-dashboard-card">
+      <h2 class="section-title">Audit Logs</h2>
+      <p class="meta">Review auth/admin/post actions with filters and pagination.</p>
+      <div class="button-row">
+        <a class="btn btn--secondary" href="/admin/audit">Open Audit Logs</a>
+      </div>
+    </article>
+  </section>
+{% endblock %}

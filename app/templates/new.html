@@ -1,43 +1,76 @@
 {% extends "layout.html" %}
 {% block title %}New AskLog Post{% endblock %}
 {% block content %}
-  <h1 class="page-title">New Post</h1>
+  <section class="page-head">
+    <h1 class="page-title">New Post</h1>
+    <p class="meta">Creating as <strong>{{ creator_username or current_user.username }}</strong>.</p>
+  </section>
   {% if error %}
     <p class="error">{{ error }}</p>
   {% endif %}
-  <section class="card">
+  <section class="card form-card">
     <form class="form" method="post" action="/new">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
         <label for="title">Title</label>
-        <input id="title" name="title" required />
+        <input id="title" name="title" value="{{ form_title }}" required />
       </div>
 
-      <div class="field">
-        <label for="prompt">Prompt</label>
-        <textarea id="prompt" name="prompt" required></textarea>
-      </div>
-
-      <div class="field">
-        <label for="response">Response</label>
-        <textarea id="response" name="response" required></textarea>
+      <div class="stack prompt-block-editor" data-post-block-editor data-max-blocks="{{ post_block_max }}">
+        <div class="section-head">
+          <h2>Prompt/Response Pairs</h2>
+          <button class="btn btn--secondary" type="button" data-add-block>Add Pair</button>
+        </div>
+        <p class="meta">At least 1 pair, up to {{ post_block_max }} pairs.</p>
+        <div class="stack" data-block-list>
+          {% for block in form_blocks %}
+            <article class="card stack" data-block-item>
+              <div class="field">
+                <label data-prompt-label for="prompt-{{ loop.index0 }}">Prompt {{ loop.index }}</label>
+                <textarea id="prompt-{{ loop.index0 }}" name="prompt" required>{{ block.prompt }}</textarea>
+              </div>
+              <div class="field">
+                <label data-response-label for="response-{{ loop.index0 }}">Response {{ loop.index }}</label>
+                <textarea id="response-{{ loop.index0 }}" name="response" required>{{ block.response }}</textarea>
+              </div>
+              <button class="btn btn--secondary" type="button" data-remove-block>Remove Pair</button>
+            </article>
+          {% endfor %}
+        </div>
+        <template data-block-template>
+          <article class="card stack" data-block-item>
+            <div class="field">
+              <label data-prompt-label>Prompt</label>
+              <textarea name="prompt" required></textarea>
+            </div>
+            <div class="field">
+              <label data-response-label>Response</label>
+              <textarea name="response" required></textarea>
+            </div>
+            <button class="btn btn--secondary" type="button" data-remove-block>Remove Pair</button>
+          </article>
+        </template>
       </div>
 
       <div class="field">
         <label for="model">Model</label>
-        <input id="model" name="model" />
+        <input id="model" name="model" value="{{ form_model }}" />
       </div>
 
       <div class="field">
         <label for="model_version">Model Version</label>
-        <input id="model_version" name="model_version" />
+        <input id="model_version" name="model_version" value="{{ form_model_version }}" />
       </div>
 
       <div class="field">
         <label for="tags">Tags (comma separated)</label>
-        <input id="tags" name="tags" placeholder="llm,benchmark,safety" />
+        <input id="tags" name="tags" value="{{ form_tags }}" placeholder="llm,benchmark,safety" />
       </div>
 
       <button class="btn btn--primary" type="submit">Create Post</button>
     </form>
   </section>
+{% endblock %}
+{% block page_scripts %}
+  <script src="/static/js/post_form_blocks.js"></script>
 {% endblock %}

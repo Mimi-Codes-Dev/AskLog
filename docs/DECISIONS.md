@@ -1,0 +1,87 @@
+# AskLog Decisions (ADR-lite)
+
+## D001 - Disable public registration
+- Date: 2026-02-25
+- Status: Accepted
+- Decision:
+  - No public signup route. Accounts are created only by admins in `/admin/users`.
+- Why:
+  - Reduce abuse surface and simplify moderation/control in MVP stage.
+- Tradeoffs:
+  - Higher manual admin workload for onboarding.
+- Impacted areas:
+  - `app/main.py` admin user routes
+  - `README.md` auth/roles section
+
+## D002 - Move post content to prompt/response blocks
+- Date: 2026-02-25
+- Status: Accepted
+- Decision:
+  - Store post content in `post_prompt_response_blocks` with ordered `position`, instead of relying on legacy single `prompt/response` columns.
+- Why:
+  - Support multi-pair prompt/response posts.
+- Tradeoffs:
+  - More complex create/edit sync logic and migrations.
+- Impacted areas:
+  - `app/models.py`, `app/db.py`, `app/main.py`, `new.html`, `post_edit.html`, `post.html`
+
+## D003 - Use signed cookie session + CSRF token validation
+- Date: 2026-02-25
+- Status: Accepted
+- Decision:
+  - Session and CSRF tokens are signed with `itsdangerous` using `ASKLOG_SESSION_SECRET`.
+- Why:
+  - Keep auth simple without external session store in MVP.
+- Tradeoffs:
+  - Requires robust secret management and cookie security settings.
+- Impacted areas:
+  - `app/security.py`, `app/main.py`
+
+## D004 - Trust forwarded headers only from trusted proxy peers
+- Date: 2026-02-25
+- Status: Accepted
+- Decision:
+  - Only use `X-Forwarded-For`/`X-Forwarded-Proto` when request peer IP is in `ASKLOG_TRUSTED_PROXY_CIDRS` (with Vercel-specific handling).
+- Why:
+  - Prevent spoofed forwarded headers from affecting IP/audit/rate limit/HTTPS inference.
+- Tradeoffs:
+  - Requires correct CIDR maintenance per environment.
+- Impacted areas:
+  - `app/main.py`, `.env.example`, tests for trust behavior
+
+## D005 - Use PostgreSQL FTS for search and relevance ranking
+- Date: 2026-02-25
+- Status: Accepted
+- Decision:
+  - Search uses `websearch_to_tsquery` and ranked `ts_rank` on title/tags + prompt/response block content.
+- Why:
+  - Better relevance and scalable search than naive `ILIKE`.
+- Tradeoffs:
+  - PostgreSQL-specific SQL and index/migration complexity.
+- Impacted areas:
+  - `app/main.py` index query, `app/db.py` GIN index creation, search tests
+
+## D006 - Startup migrations are non-destructive
+- Date: 2026-02-25
+- Status: Accepted
+- Decision:
+  - Startup runs non-destructive migration + backfill only. Legacy destructive cleanup is manual and explicit.
+- Why:
+  - Avoid accidental data loss during routine app startups.
+- Tradeoffs:
+  - Legacy columns may remain until planned manual cleanup.
+- Impacted areas:
+  - `app/db.py`, `tests/test_db_init.py`
+
+## D007 - Enforce environment separation with DB host guard
+- Date: 2026-02-26
+- Status: Accepted
+- Decision:
+  - Introduce `ASKLOG_RUNTIME_ENV` (`local|staging|production`) and `ASKLOG_PRODUCTION_DB_HOSTS`.
+  - Startup fails in non-production runtime if resolved DB host matches protected production hosts.
+- Why:
+  - Prevent accidental local/staging runs against production Neon host.
+- Tradeoffs:
+  - Requires maintaining protected host list; guard is not active when list is empty.
+- Impacted areas:
+  - `app/db.py`, `compose.yml`, `.env.example`, `README.md`, `tests/test_db_init.py`
