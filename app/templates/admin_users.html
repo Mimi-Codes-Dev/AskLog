@@ -23,7 +23,18 @@
       </div>
       <div class="field">
         <label for="new-password">Password</label>
-        <input id="new-password" name="password" type="password" required />
+        <div class="password-input-row">
+          <input id="new-password" name="password" type="password" required />
+          <button
+            class="btn btn--secondary password-toggle-btn"
+            type="button"
+            data-password-toggle
+            aria-controls="new-password"
+            aria-pressed="false"
+          >
+            Show
+          </button>
+        </div>
         <p class="meta">Minimum 12 characters.</p>
       </div>
       <div class="field">
@@ -61,6 +72,41 @@
               </select>
             </div>
             <button class="btn btn--primary" type="submit">Update Role</button>
+          </form>
+
+          <form class="form" method="post" action="/admin/users/{{ u.id }}/password">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <div class="field">
+              <label for="reset-password-{{ u.id }}">Reset Password</label>
+              <div class="password-input-row">
+                <input id="reset-password-{{ u.id }}" name="new_password" type="password" required />
+                <button
+                  class="btn btn--secondary password-toggle-btn"
+                  type="button"
+                  data-password-toggle
+                  aria-controls="reset-password-{{ u.id }}"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="reset-password-confirm-{{ u.id }}">Confirm Password</label>
+              <div class="password-input-row">
+                <input id="reset-password-confirm-{{ u.id }}" name="confirm_new_password" type="password" required />
+                <button
+                  class="btn btn--secondary password-toggle-btn"
+                  type="button"
+                  data-password-toggle
+                  aria-controls="reset-password-confirm-{{ u.id }}"
+                  aria-pressed="false"
+                >
+                  Show
+                </button>
+              </div>
+            </div>
+            <button class="btn btn--secondary" type="submit">Set Password</button>
           </form>
 
           {% if u.is_active %}

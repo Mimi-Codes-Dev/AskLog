@@ -563,6 +563,21 @@ form {
   gap: 0.42rem;
 }
 
+.password-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.password-input-row input {
+  flex: 1 1 auto;
+}
+
+.password-toggle-btn {
+  min-width: 4.7rem;
+  white-space: nowrap;
+}
+
 label {
   font-size: 0.92rem;
   font-weight: 600;
@@ -1463,6 +1478,14 @@ select:focus {
 
   .site-nav .btn {
     width: auto;
+  }
+
+  .password-input-row {
+    flex-wrap: wrap;
+  }
+
+  .password-toggle-btn {
+    width: 100%;
   }
 
   .button-row {
