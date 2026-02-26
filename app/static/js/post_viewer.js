@@ -255,6 +255,165 @@ if (commentSortForm && commentSortSelect) {
   });
 }
 
+function formatSignedNumber(value) {
+  return value > 0 ? `+${value}` : String(value);
+}
+
+function findVoteButtons(group) {
+  return group ? Array.from(group.querySelectorAll("button[data-vote-action]")) : [];
+}
+
+function setVoteGroupBusy(group, isBusy) {
+  findVoteButtons(group).forEach((button) => {
+    button.disabled = isBusy;
+  });
+}
+
+function setPostVoteButtonsState(group, myVote) {
+  findVoteButtons(group).forEach((button) => {
+    const action = button.getAttribute("data-vote-action");
+    if (action === "up") {
+      button.className = myVote === 1
+        ? "btn vote-btn btn--primary vote-btn--active vote-btn--active-up"
+        : "btn vote-btn btn--secondary";
+      return;
+    }
+    if (action === "down") {
+      button.className = myVote === -1
+        ? "btn vote-btn btn--danger vote-btn--active vote-btn--active-down"
+        : "btn vote-btn btn--secondary";
+      return;
+    }
+    if (action === "clear") {
+      button.className = "btn btn--secondary vote-btn";
+    }
+  });
+}
+
+function setCommentVoteButtonsState(group, myVote) {
+  findVoteButtons(group).forEach((button) => {
+    const action = button.getAttribute("data-vote-action");
+    if (action === "up") {
+      button.className = myVote === 1 ? "btn btn--primary" : "btn btn--secondary";
+      return;
+    }
+    if (action === "down") {
+      button.className = myVote === -1 ? "btn btn--danger" : "btn btn--secondary";
+      return;
+    }
+    if (action === "clear") {
+      button.className = "btn btn--secondary";
+    }
+  });
+}
+
+function updatePostVoteStats(payload) {
+  const stats = document.querySelector("[data-post-vote-stats]");
+  if (!stats) {
+    return;
+  }
+  const up = stats.querySelector("[data-vote-value='up']");
+  const down = stats.querySelector("[data-vote-value='down']");
+  const score = stats.querySelector("[data-vote-value='score']");
+  if (up) {
+    up.textContent = String(payload.upvote_count);
+  }
+  if (down) {
+    down.textContent = String(payload.downvote_count);
+  }
+  if (score) {
+    score.textContent = formatSignedNumber(payload.score);
+  }
+}
+
+function updateCommentVoteStats(payload) {
+  const selector = `[data-comment-vote-stats][data-comment-id='${payload.comment_id}']`;
+  document.querySelectorAll(selector).forEach((stats) => {
+    const up = stats.querySelector("[data-vote-value='up']");
+    const down = stats.querySelector("[data-vote-value='down']");
+    const score = stats.querySelector("[data-vote-value='score']");
+    if (up) {
+      up.textContent = String(payload.upvote_count);
+    }
+    if (down) {
+      down.textContent = String(payload.downvote_count);
+    }
+    if (score) {
+      score.textContent = String(payload.score);
+    }
+  });
+}
+
+function showVoteError(group) {
+  if (!group) {
+    return;
+  }
+  let errorEl = group.querySelector(".vote-inline-error");
+  if (!errorEl) {
+    errorEl = document.createElement("p");
+    errorEl.className = "error vote-inline-error";
+    group.appendChild(errorEl);
+  }
+  errorEl.textContent = "Vote failed. Please try again.";
+  window.setTimeout(() => {
+    if (errorEl) {
+      errorEl.remove();
+    }
+  }, 2000);
+}
+
+function initAjaxVotes() {
+  const voteForms = Array.from(document.querySelectorAll("form[action$='/vote']"));
+  voteForms.forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const action = form.getAttribute("action") || "";
+      const isCommentVote = action.includes("/comments/") && action.endsWith("/vote");
+      const group = form.closest(isCommentVote ? ".comment-actions" : ".vote-actions");
+      if (!group) {
+        form.submit();
+        return;
+      }
+
+      setVoteGroupBusy(group, true);
+      try {
+        const response = await fetch(action, {
+          method: "POST",
+          body: new FormData(form),
+          headers: {
+            Accept: "application/json",
+            "X-Requested-With": "fetch",
+          },
+        });
+
+        const contentType = (response.headers.get("content-type") || "").toLowerCase();
+        if (response.redirected || !contentType.includes("application/json")) {
+          window.location.assign(response.url || action);
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(`Vote request failed: ${response.status}`);
+        }
+
+        const payload = await response.json();
+        if (isCommentVote && payload.scope === "comment") {
+          updateCommentVoteStats(payload);
+          setCommentVoteButtonsState(group, payload.my_vote);
+        } else if (!isCommentVote && payload.scope === "post") {
+          updatePostVoteStats(payload);
+          setPostVoteButtonsState(group, payload.my_vote);
+        }
+      } catch (_err) {
+        showVoteError(group);
+      } finally {
+        setVoteGroupBusy(group, false);
+      }
+    });
+  });
+}
+
+initAjaxVotes();
+
 document.querySelectorAll(".rendered-markdown pre > code").forEach((codeEl) => {
   const preEl = codeEl.parentElement;
   if (!preEl || !preEl.parentElement) {

@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 import bleach
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, status
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown import markdown
@@ -476,6 +476,12 @@ def build_post_detail_redirect_url(post_id: UUID, anchor: str, comment_sort: str
     if clean_sort != "hot":
         base = f"{base}?{urlencode({'comment_sort': clean_sort})}"
     return f"{base}{anchor}"
+
+
+def is_json_request(request: Request) -> bool:
+    accept = (request.headers.get("accept") or "").lower()
+    requested_with = (request.headers.get("x-requested-with") or "").lower()
+    return "application/json" in accept or requested_with in {"fetch", "xmlhttprequest"}
 
 
 def get_post_comments(session: Session, post_id: UUID) -> list[PostComment]:
@@ -1332,6 +1338,7 @@ def vote_comment(
     csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
+    wants_json = is_json_request(request)
     current_user = get_optional_user(request, session)
     if current_user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -1376,6 +1383,22 @@ def vote_comment(
             },
         )
         session.commit()
+        if wants_json:
+            votes = get_comment_votes(session, {comment.id})
+            upvote_count = sum(1 for item in votes if item.vote == 1)
+            downvote_count = sum(1 for item in votes if item.vote == -1)
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "scope": "comment",
+                    "post_id": str(post.id),
+                    "comment_id": str(comment.id),
+                    "my_vote": 0,
+                    "upvote_count": upvote_count,
+                    "downvote_count": downvote_count,
+                    "score": upvote_count - downvote_count,
+                }
+            )
         return RedirectResponse(
             url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
             status_code=status.HTTP_303_SEE_OTHER,
@@ -1410,6 +1433,22 @@ def vote_comment(
         },
     )
     session.commit()
+    if wants_json:
+        votes = get_comment_votes(session, {comment.id})
+        upvote_count = sum(1 for item in votes if item.vote == 1)
+        downvote_count = sum(1 for item in votes if item.vote == -1)
+        return JSONResponse(
+            {
+                "ok": True,
+                "scope": "comment",
+                "post_id": str(post.id),
+                "comment_id": str(comment.id),
+                "my_vote": after_vote,
+                "upvote_count": upvote_count,
+                "downvote_count": downvote_count,
+                "score": upvote_count - downvote_count,
+            }
+        )
     return RedirectResponse(
         url=build_post_detail_redirect_url(post.id, "#comments", clean_comment_sort),
         status_code=status.HTTP_303_SEE_OTHER,
@@ -1425,6 +1464,7 @@ def vote_post(
     csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
+    wants_json = is_json_request(request)
     current_user = get_optional_user(request, session)
     if current_user is None:
         return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -1462,6 +1502,21 @@ def vote_post(
             },
         )
         session.commit()
+        if wants_json:
+            updated_votes = get_post_votes(session, post.id)
+            upvote_count = sum(1 for item in updated_votes if item.vote == 1)
+            downvote_count = sum(1 for item in updated_votes if item.vote == -1)
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "scope": "post",
+                    "post_id": str(post.id),
+                    "my_vote": 0,
+                    "upvote_count": upvote_count,
+                    "downvote_count": downvote_count,
+                    "score": upvote_count - downvote_count,
+                }
+            )
         return RedirectResponse(
             url=build_post_detail_redirect_url(post.id, "#votes", clean_comment_sort),
             status_code=status.HTTP_303_SEE_OTHER,
@@ -1496,6 +1551,21 @@ def vote_post(
         },
     )
     session.commit()
+    if wants_json:
+        updated_votes = get_post_votes(session, post.id)
+        upvote_count = sum(1 for item in updated_votes if item.vote == 1)
+        downvote_count = sum(1 for item in updated_votes if item.vote == -1)
+        return JSONResponse(
+            {
+                "ok": True,
+                "scope": "post",
+                "post_id": str(post.id),
+                "my_vote": after_vote,
+                "upvote_count": upvote_count,
+                "downvote_count": downvote_count,
+                "score": upvote_count - downvote_count,
+            }
+        )
     return RedirectResponse(
         url=build_post_detail_redirect_url(post.id, "#votes", clean_comment_sort),
         status_code=status.HTTP_303_SEE_OTHER,
