@@ -1,5 +1,39 @@
 # AskLog Handoff Log
 
+## 2026-02-26 - Password management flows (self-service + admin reset)
+- What changed:
+  - Added self-service password change page and handler:
+    - `GET /account/password`
+    - `POST /account/password` (requires current password, CSRF, password policy)
+  - Added admin password reset action:
+    - `POST /admin/users/{user_id}/password`
+    - UI form added on each user card in `/admin/users`
+  - Added shared server-side password validation helper for new password + confirmation + non-reuse check.
+  - On successful self-service password change, current session/CSRF cookies are cleared and user is redirected to login.
+  - Added audit actions:
+    - `password_change_self`
+    - `admin_password_reset`
+- Files touched:
+  - `app/main.py`
+  - `app/templates/layout.html`
+  - `app/templates/admin_users.html`
+  - `app/templates/account_password.html`
+  - `tests/test_security_flows.py`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Static review of route auth/CSRF guards and password validation paths.
+  - Added/updated security flow tests for new password routes and CSRF coverage.
+- Open items:
+  - Consider adding dedicated per-row success/error messages on `/admin/users` (currently shared `user_error` area).
+  - Consider future server-side session revocation mechanism for global sign-out after admin reset.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Smoke test `/account/password` and `/admin/users` in browser for UX copy and form placement.
+- Risks/notes:
+  - Session model remains signed-cookie only, so admin reset does not invalidate all existing sessions for target user.
+
 ## 2026-02-26 - Local/staging safety baseline for production isolation
 - What changed:
   - Added runtime environment separation controls and startup DB host guard:

@@ -768,6 +768,44 @@ def render_admin_users_page(
     )
 
 
+def render_account_password_page(
+    request: Request,
+    session: Session,
+    current_user: User,
+    *,
+    status_code: int = 200,
+    password_error: str | None = None,
+):
+    return render_template(
+        request,
+        session,
+        "account_password.html",
+        {
+            "password_error": password_error,
+        },
+        status_code=status_code,
+    )
+
+
+def validate_new_password_form(
+    *,
+    new_password: str,
+    confirm_new_password: str,
+    existing_password_hash: str | None = None,
+) -> str | None:
+    if not new_password or not confirm_new_password:
+        return "new password and confirmation are required"
+    if new_password != confirm_new_password:
+        return "new password and confirmation do not match"
+    if existing_password_hash and verify_password(new_password, existing_password_hash):
+        return "new password must be different from current password"
+    try:
+        validate_password_strength(new_password)
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
 def render_admin_audit_page(
     request: Request,
     session: Session,
@@ -1866,6 +1904,75 @@ def logout(request: Request, csrf_token: Annotated[str | None, Form()] = None):
     return response
 
 
+@app.get("/account/password")
+def account_password_form(request: Request, session: Session = Depends(get_session)):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    return render_account_password_page(request, session, current_user)
+
+
+@app.post("/account/password")
+def account_password_update(
+    request: Request,
+    current_password: Annotated[str, Form(...)],
+    new_password: Annotated[str, Form(...)],
+    confirm_new_password: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    require_csrf_or_403(request, csrf_token)
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    if not verify_password(current_password, current_user.password_hash):
+        return render_account_password_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            password_error="current password is incorrect",
+        )
+
+    validation_error = validate_new_password_form(
+        new_password=new_password,
+        confirm_new_password=confirm_new_password,
+        existing_password_hash=current_user.password_hash,
+    )
+    if validation_error:
+        return render_account_password_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            password_error=validation_error,
+        )
+
+    current_user.password_hash = hash_password(new_password)
+    current_user.updated_at = utcnow()
+    session.add(current_user)
+    add_audit_log(
+        session,
+        request,
+        action="password_change_self",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(current_user.id),
+        details={
+            "actor_role": current_user.role,
+            "target_username": current_user.username,
+        },
+    )
+    session.commit()
+
+    response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/")
+    return response
+
+
 @app.get("/admin")
 def admin_dashboard(
     request: Request,
@@ -2013,6 +2120,58 @@ def admin_update_user_role(
         details={"old_role": old_role, "new_role": target.role, "username": target.username},
     )
     session.add(target)
+    session.commit()
+    return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@app.post("/admin/users/{user_id}/password")
+def admin_reset_user_password(
+    user_id: UUID,
+    request: Request,
+    new_password: Annotated[str, Form(...)],
+    confirm_new_password: Annotated[str, Form(...)],
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    require_csrf_or_403(request, csrf_token)
+    current_user = require_admin_user(request, session)
+    if isinstance(current_user, RedirectResponse):
+        return current_user
+
+    target = session.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    validation_error = validate_new_password_form(
+        new_password=new_password,
+        confirm_new_password=confirm_new_password,
+        existing_password_hash=target.password_hash,
+    )
+    if validation_error:
+        return render_admin_users_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            user_error=f"password reset failed for {target.username}: {validation_error}",
+        )
+
+    target.password_hash = hash_password(new_password)
+    target.updated_at = utcnow()
+    session.add(target)
+    add_audit_log(
+        session,
+        request,
+        action="admin_password_reset",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(target.id),
+        details={
+            "actor_role": current_user.role,
+            "target_username": target.username,
+        },
+    )
     session.commit()
     return RedirectResponse(url="/admin/users", status_code=status.HTTP_303_SEE_OTHER)
 

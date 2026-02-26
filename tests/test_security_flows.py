@@ -19,7 +19,7 @@ from app.models import (
     utcnow,
 )
 from app.rate_limit import LoginRateLimiter
-from app.security import hash_password
+from app.security import hash_password, verify_password
 
 
 class _ExecResult:
@@ -239,6 +239,14 @@ def test_login_accepts_valid_csrf_and_credentials(client_ctx):
     assert "asklog_session=" in set_cookie
 
 
+def test_login_page_includes_password_toggle_controls(client_ctx):
+    client, _, _, _ = client_ctx
+    page = client.get("/login")
+    assert page.status_code == 200
+    assert "data-password-toggle" in page.text
+    assert "/static/js/password_toggle.js" in page.text
+
+
 def test_new_requires_login(client_ctx):
     client, _, _, _ = client_ctx
     response = client.get("/new", follow_redirects=False)
@@ -347,6 +355,7 @@ def test_new_rejects_zero_prompt_response_pairs(client_ctx):
     [
         ("/admin/users/create", {"username": "u1", "password": "StrongPass1!", "role": "writer"}),
         (f"/admin/users/{uuid4()}/role", {"role": "admin"}),
+        (f"/admin/users/{uuid4()}/password", {"new_password": "StrongPass2!", "confirm_new_password": "StrongPass2!"}),
         (f"/admin/users/{uuid4()}/disable", {}),
         (f"/admin/users/{uuid4()}/enable", {}),
     ],
@@ -381,6 +390,140 @@ def test_admin_users_page_is_accessible_for_admin(client_ctx):
     response = client.get("/admin/users")
     assert response.status_code == 200
     assert "User Management" in response.text
+
+
+def test_account_password_page_includes_password_toggle_controls(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    user = _make_user("password-toggle-user")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    page = client.get("/account/password")
+    assert page.status_code == 200
+    assert page.text.count("data-password-toggle") >= 3
+
+
+def test_admin_users_page_includes_password_toggle_controls(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-password-toggle", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get("/admin/users")
+    assert page.status_code == 200
+    assert "data-password-toggle" in page.text
+
+
+def test_account_password_page_requires_login(client_ctx):
+    client, _, _, _ = client_ctx
+    response = client.get("/account/password", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_account_password_update_requires_csrf_when_authenticated(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    user = _make_user("password-user")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    client.get("/account/password")
+    response = client.post(
+        "/account/password",
+        data={
+            "current_password": "StrongPass1!",
+            "new_password": "StrongPass2!",
+            "confirm_new_password": "StrongPass2!",
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_account_password_update_rejects_wrong_current_password(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    user = _make_user("password-user-current")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    page = client.get("/account/password")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/account/password",
+        data={
+            "current_password": "WrongPass1!",
+            "new_password": "StrongPass2!",
+            "confirm_new_password": "StrongPass2!",
+            "csrf_token": csrf_token,
+        },
+    )
+    assert response.status_code == 400
+    assert "current password is incorrect" in response.text
+    assert verify_password("StrongPass1!", user.password_hash)
+
+
+def test_account_password_update_success_changes_hash_and_logs_out(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    user = _make_user("password-user-success")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    page = client.get("/account/password")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/account/password",
+        data={
+            "current_password": "StrongPass1!",
+            "new_password": "StrongPass2!",
+            "confirm_new_password": "StrongPass2!",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+    assert verify_password("StrongPass2!", user.password_hash)
+    actions = [log.action for log in fake_session.audit_logs]
+    assert "password_change_self" in actions
+
+
+def test_admin_reset_user_password_requires_admin_role(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    writer = _make_user("writer-no-admin")
+    target = _make_user("target-reset")
+    fake_session.add(target)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: writer)
+
+    login_page = client.get("/login")
+    csrf_token = _extract_csrf_token(login_page.text)
+    response = client.post(
+        f"/admin/users/{target.id}/password",
+        data={
+            "new_password": "StrongPass2!",
+            "confirm_new_password": "StrongPass2!",
+            "csrf_token": csrf_token,
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_admin_reset_user_password_success(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-reset", role="admin")
+    target = _make_user("target-reset-ok")
+    fake_session.add(target)
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get("/admin/users")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        f"/admin/users/{target.id}/password",
+        data={
+            "new_password": "StrongPass2!",
+            "confirm_new_password": "StrongPass2!",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/admin/users"
+    assert verify_password("StrongPass2!", target.password_hash)
+    actions = [log.action for log in fake_session.audit_logs]
+    assert "admin_password_reset" in actions
 
 
 def test_admin_dashboard_shows_entry_links(client_ctx):

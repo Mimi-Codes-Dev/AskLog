@@ -40,6 +40,7 @@ Last updated: 2026-02-26
   - `GET /login`
 - Authenticated writer/admin routes:
   - `GET/POST /new`
+  - `GET/POST /account/password`
   - `GET/POST /post/{post_id}/edit`
   - `GET/POST /post/{post_id}/delete`
   - `POST /post/{post_id}/vote`
@@ -53,6 +54,7 @@ Last updated: 2026-02-26
   - `GET /admin/audit`
   - `POST /admin/users/create`
   - `POST /admin/users/{user_id}/role`
+  - `POST /admin/users/{user_id}/password`
   - `POST /admin/users/{user_id}/disable`
   - `POST /admin/users/{user_id}/enable`
 
@@ -74,6 +76,8 @@ Last updated: 2026-02-26
   - signed CSRF cookie + form token match for all state-changing POST endpoints
 - Password policy:
   - min length + upper/lower/digit/symbol + common-password denylist
+  - self-service password change requires current password and logs user out after success
+  - admin can reset user passwords from `/admin/users` without schema changes
 - Rate limit:
   - login throttle by `IP + username` in memory
 - Proxy/header trust:

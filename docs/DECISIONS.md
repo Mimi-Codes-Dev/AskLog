@@ -85,3 +85,23 @@
   - Requires maintaining protected host list; guard is not active when list is empty.
 - Impacted areas:
   - `app/db.py`, `compose.yml`, `.env.example`, `README.md`, `tests/test_db_init.py`
+
+## D008 - Support self-service password change and admin reset with existing user schema
+- Date: 2026-02-26
+- Status: Accepted
+- Decision:
+  - Add user self-service password change at `GET/POST /account/password` with required current password verification.
+  - Add admin reset endpoint `POST /admin/users/{user_id}/password` and inline reset form in `/admin/users`.
+  - Reuse `users.password_hash` and existing security helpers; no schema change.
+  - On successful self-service password change, clear current session and CSRF cookies and force re-login.
+- Why:
+  - Improve account security/usability without introducing migration complexity or new auth storage.
+- Tradeoffs:
+  - Admin reset does not invalidate target user's other sessions due to signed-cookie session model.
+  - `/admin/users` now mixes role/access/password operations in one page, increasing page complexity.
+- Impacted areas:
+  - `app/main.py`
+  - `app/templates/account_password.html`
+  - `app/templates/admin_users.html`
+  - `app/templates/layout.html`
+  - `tests/test_security_flows.py`
