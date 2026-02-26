@@ -2,12 +2,55 @@ import os
 from typing import Generator
 
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.models import ALLOWED_ROLES, PostPromptResponseBlock, User, utcnow
 from app.security import hash_password, validate_password_strength
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
+
+
+def parse_csv_env(name: str) -> list[str]:
+    raw = os.getenv(name, "")
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def normalize_runtime_env(raw: str | None) -> str:
+    cleaned = (raw or "").strip().lower()
+    if cleaned:
+        return cleaned
+    return "local"
+
+
+def is_protected_database_host(database_host: str, protected_hosts: list[str]) -> bool:
+    normalized_host = (database_host or "").strip().lower()
+    if not normalized_host:
+        return False
+    for protected_host in protected_hosts:
+        candidate = protected_host.strip().lower()
+        if not candidate:
+            continue
+        if normalized_host == candidate or normalized_host.endswith(f".{candidate}"):
+            return True
+    return False
+
+
+def assert_non_production_database_target_is_safe(database_url: str) -> None:
+    runtime_env = normalize_runtime_env(os.getenv("ASKLOG_RUNTIME_ENV"))
+    if runtime_env == "production":
+        return
+
+    protected_hosts = parse_csv_env("ASKLOG_PRODUCTION_DB_HOSTS")
+    if not protected_hosts:
+        return
+
+    database_host = make_url(database_url).host or ""
+    if is_protected_database_host(database_host, protected_hosts):
+        raise RuntimeError(
+            "Refusing to start: ASKLOG_RUNTIME_ENV is non-production but DATABASE_URL resolves to a protected host. "
+            "Update ASKLOG_PRODUCTION_DB_HOSTS or switch ASKLOG_RUNTIME_ENV=production for production runtime."
+        )
 
 
 def resolve_database_url() -> str:
@@ -18,11 +61,13 @@ def resolve_database_url() -> str:
         or os.getenv("DATABASE_URL")
         or DEFAULT_DATABASE_URL
     )
-    if raw.startswith("postgresql://"):
-        return raw.replace("postgresql://", "postgresql+psycopg://", 1)
-    if raw.startswith("postgres://"):
-        return raw.replace("postgres://", "postgresql+psycopg://", 1)
-    return raw
+    normalized = raw
+    if normalized.startswith("postgresql://"):
+        normalized = normalized.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif normalized.startswith("postgres://"):
+        normalized = normalized.replace("postgres://", "postgresql+psycopg://", 1)
+    assert_non_production_database_target_is_safe(normalized)
+    return normalized
 
 
 DATABASE_URL = resolve_database_url()

@@ -73,3 +73,15 @@
 - Impacted areas:
   - `app/db.py`, `tests/test_db_init.py`
 
+## D007 - Enforce environment separation with DB host guard
+- Date: 2026-02-26
+- Status: Accepted
+- Decision:
+  - Introduce `ASKLOG_RUNTIME_ENV` (`local|staging|production`) and `ASKLOG_PRODUCTION_DB_HOSTS`.
+  - Startup fails in non-production runtime if resolved DB host matches protected production hosts.
+- Why:
+  - Prevent accidental local/staging runs against production Neon host.
+- Tradeoffs:
+  - Requires maintaining protected host list; guard is not active when list is empty.
+- Impacted areas:
+  - `app/db.py`, `compose.yml`, `.env.example`, `README.md`, `tests/test_db_init.py`
