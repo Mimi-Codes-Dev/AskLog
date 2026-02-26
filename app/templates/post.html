@@ -35,38 +35,71 @@
   </section>
 
   <section id="votes" class="page-section stack interaction-section">
-        <div class="section-head">
-          <h2>Votes</h2>
-        </div>
-        <div class="vote-stats">
-          <span class="status-pill status-pill--active">Upvotes: {{ upvote_count }}</span>
-          <span class="status-pill status-pill--disabled">Downvotes: {{ downvote_count }}</span>
+    {% set vote_net = upvote_count - downvote_count %}
+    <div class="vote-panel" data-post-vote-panel>
+      <div class="vote-layout">
+        <div class="vote-meta">
+          <div class="vote-panel-head">
+            <h2>Votes</h2>
+          </div>
+          <div class="vote-stats" aria-label="Vote summary" data-post-vote-stats>
+            <article class="vote-stat vote-stat--up">
+              <p class="vote-stat-label">Upvotes</p>
+              <p class="vote-stat-value" data-vote-value="up">{{ upvote_count }}</p>
+              <span class="sr-only">Upvotes: {{ upvote_count }}</span>
+            </article>
+            <article class="vote-stat vote-stat--down">
+              <p class="vote-stat-label">Downvotes</p>
+              <p class="vote-stat-value" data-vote-value="down">{{ downvote_count }}</p>
+              <span class="sr-only">Downvotes: {{ downvote_count }}</span>
+            </article>
+            <article class="vote-stat vote-stat--net">
+              <p class="vote-stat-label">Score</p>
+              <p class="vote-stat-value" data-vote-value="score">{{ "%+d"|format(vote_net) }}</p>
+            </article>
+          </div>
         </div>
         {% if current_user %}
-          <div class="vote-actions">
+          <div class="vote-actions" role="group" aria-label="Post vote actions">
             <form method="post" action="/post/{{ post.id }}/vote">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
               <input type="hidden" name="vote" value="up" />
-              <button class="btn {{ 'btn--primary' if my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+              <button
+                class="btn vote-btn {{ 'btn--primary vote-btn--active vote-btn--active-up' if my_vote == 1 else 'btn--secondary' }}"
+                data-vote-action="up"
+                type="submit"
+              >
+                Upvote
+              </button>
             </form>
             <form method="post" action="/post/{{ post.id }}/vote">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
               <input type="hidden" name="vote" value="down" />
-              <button class="btn {{ 'btn--danger' if my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+              <button
+                class="btn vote-btn {{ 'btn--danger vote-btn--active vote-btn--active-down' if my_vote == -1 else 'btn--secondary' }}"
+                data-vote-action="down"
+                type="submit"
+              >
+                Downvote
+              </button>
             </form>
             <form method="post" action="/post/{{ post.id }}/vote">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
               <input type="hidden" name="vote" value="clear" />
-              <button class="btn btn--secondary" type="submit">Clear</button>
+              <button class="btn btn--secondary vote-btn" data-vote-action="clear" type="submit">
+                Clear
+              </button>
             </form>
           </div>
         {% else %}
-          <p class="meta">Login to vote on this post.</p>
+          <p class="meta vote-login-hint">Login to vote on this post.</p>
         {% endif %}
-      </section>
+      </div>
+    </div>
+  </section>
 
       {% for block in content_blocks %}
         <section id="prompt-{{ block.position }}" class="page-section stack content-section">
@@ -146,8 +179,8 @@
               </span>
             </div>
             <div class="rendered-markdown">{{ item.content_html | safe }}</div>
-            <div class="comment-vote-stats meta">
-              Votes {{ item.vote_score }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
+            <div class="comment-vote-stats meta" data-comment-id="{{ item.comment.id }}" data-comment-vote-stats>
+              Votes <span data-vote-value="score">{{ item.vote_score }}</span> (↑<span data-vote-value="up">{{ item.vote_up_count }}</span> / ↓<span data-vote-value="down">{{ item.vote_down_count }}</span>)
             </div>
             <div class="comment-actions">
               {% if current_user and not item.comment.is_deleted %}
@@ -155,19 +188,19 @@
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                   <input type="hidden" name="vote" value="up" />
-                  <button class="btn {{ 'btn--primary' if item.my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+                  <button class="btn {{ 'btn--primary' if item.my_vote == 1 else 'btn--secondary' }}" data-vote-action="up" type="submit">Upvote</button>
                 </form>
                 <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                   <input type="hidden" name="vote" value="down" />
-                  <button class="btn {{ 'btn--danger' if item.my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+                  <button class="btn {{ 'btn--danger' if item.my_vote == -1 else 'btn--secondary' }}" data-vote-action="down" type="submit">Downvote</button>
                 </form>
                 <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                   <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                   <input type="hidden" name="vote" value="clear" />
-                  <button class="btn btn--secondary" type="submit">Clear</button>
+                  <button class="btn btn--secondary" data-vote-action="clear" type="submit">Clear</button>
                 </form>
                 <button
                   class="btn btn--secondary comment-reply-toggle"
@@ -233,8 +266,8 @@
                       </span>
                     </div>
                     <div class="rendered-markdown">{{ reply.content_html | safe }}</div>
-                    <div class="comment-vote-stats meta">
-                      Votes {{ reply.vote_score }} (↑{{ reply.vote_up_count }} / ↓{{ reply.vote_down_count }})
+                    <div class="comment-vote-stats meta" data-comment-id="{{ reply.comment.id }}" data-comment-vote-stats>
+                      Votes <span data-vote-value="score">{{ reply.vote_score }}</span> (↑<span data-vote-value="up">{{ reply.vote_up_count }}</span> / ↓<span data-vote-value="down">{{ reply.vote_down_count }}</span>)
                     </div>
                     <div class="comment-actions">
                       {% if current_user and not reply.comment.is_deleted %}
@@ -242,19 +275,19 @@
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                           <input type="hidden" name="vote" value="up" />
-                          <button class="btn {{ 'btn--primary' if reply.my_vote == 1 else 'btn--secondary' }}" type="submit">Upvote</button>
+                          <button class="btn {{ 'btn--primary' if reply.my_vote == 1 else 'btn--secondary' }}" data-vote-action="up" type="submit">Upvote</button>
                         </form>
                         <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                           <input type="hidden" name="vote" value="down" />
-                          <button class="btn {{ 'btn--danger' if reply.my_vote == -1 else 'btn--secondary' }}" type="submit">Downvote</button>
+                          <button class="btn {{ 'btn--danger' if reply.my_vote == -1 else 'btn--secondary' }}" data-vote-action="down" type="submit">Downvote</button>
                         </form>
                         <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                           <input type="hidden" name="vote" value="clear" />
-                          <button class="btn btn--secondary" type="submit">Clear</button>
+                          <button class="btn btn--secondary" data-vote-action="clear" type="submit">Clear</button>
                         </form>
                       {% endif %}
                       {% if reply.can_delete %}
