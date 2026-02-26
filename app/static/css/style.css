@@ -1178,8 +1178,8 @@ select:focus {
 }
 
 .vote-stat--up {
-  border-color: #86c7a7;
-  background: #f1fcf6;
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
 }
 
 .vote-stat--up .vote-stat-value {
@@ -1187,8 +1187,8 @@ select:focus {
 }
 
 .vote-stat--down {
-  border-color: #e1a6a2;
-  background: #fff3f2;
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
 }
 
 .vote-stat--down .vote-stat-value {
@@ -1196,8 +1196,8 @@ select:focus {
 }
 
 .vote-stat--net {
-  border-color: #b4c5e3;
-  background: #f3f8ff;
+  border-color: var(--color-border);
+  background: var(--color-surface-muted);
 }
 
 .vote-stat--net .vote-stat-value {
@@ -1246,27 +1246,12 @@ select:focus {
   border-color: var(--color-border);
 }
 
-[data-theme="dark"] .vote-stat--up {
-  background: #142c22;
-  border-color: #2f7154;
-}
-
 [data-theme="dark"] .vote-stat--up .vote-stat-value {
   color: #86e5b8;
 }
 
-[data-theme="dark"] .vote-stat--down {
-  background: #3e2225;
-  border-color: #7f4641;
-}
-
 [data-theme="dark"] .vote-stat--down .vote-stat-value {
   color: #ffb8b0;
-}
-
-[data-theme="dark"] .vote-stat--net {
-  background: #1c2a45;
-  border-color: #40567a;
 }
 
 [data-theme="dark"] .vote-stat--net .vote-stat-value {
