@@ -1,6 +1,6 @@
 # AskLog Project Snapshot
 
-Last updated: 2026-02-25
+Last updated: 2026-02-26
 
 ## 1) Product Goal
 - AskLog is a FastAPI web app for storing and browsing human-written AI prompt/response posts.
@@ -30,6 +30,7 @@ Last updated: 2026-02-25
 - `app/templates/*.html`: SSR pages for index/post/login/admin flows.
 - `app/static/js/*.js`: theme toggle, localized time, post page interactions, prompt/response block editor.
 - `app/static/css/style.css`: design tokens and page/component styles (light/dark theme).
+- `scripts/seed_local_data.py`: creates deterministic local writer + sample post for smoke testing.
 
 ## 4) Public HTTP Surface
 - Public routes:
@@ -102,6 +103,9 @@ Last updated: 2026-02-25
 - Vercel:
   - `vercel.json` routes all requests to `api/index.py`.
   - `includeFiles` ensures `app/**` is bundled.
+- Runtime environments:
+  - `ASKLOG_RUNTIME_ENV=local|staging|production` controls deployment context.
+  - non-production runtime can block startup when DB host matches protected host list (`ASKLOG_PRODUCTION_DB_HOSTS`).
 - Database URL resolution order:
   - `DATABASE_URL_UNPOOLED` -> `POSTGRES_URL_NON_POOLING` -> `DATABASE_URL` -> local default.
 
@@ -110,10 +114,10 @@ Last updated: 2026-02-25
 - `app/main.py` is large (all routes + many helpers), increasing change coupling risk.
 - Legacy destructive cleanup (`apply_destructive_post_content_cleanup`) exists but is intentionally not called by startup.
 - Current comment tree depth is intentionally limited to one reply level.
+- DB host guard only applies when `ASKLOG_PRODUCTION_DB_HOSTS` is configured; keep this list maintained per environment.
 
 ## 10) Current Testing Baseline
 - `tests/test_db_init.py`:
   - verifies startup init path avoids destructive cleanup.
 - `tests/test_security_flows.py`:
   - CSRF coverage, auth/admin flows, route protections, proxy trust behavior, SQL query-shape checks for search/sort.
-

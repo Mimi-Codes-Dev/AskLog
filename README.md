@@ -33,6 +33,10 @@ The expected read order is:
 2. Open:
    - App: http://127.0.0.1:8000
    - PostgreSQL: `localhost:5432` (`asklog/asklog`)
+3. Optional: seed local test data
+   ```bash
+   python scripts/seed_local_data.py
+   ```
 
 ## Podman compatibility
 This stack is compatible with Podman Compose.
@@ -63,9 +67,13 @@ This repo supports Vercel deployment using:
 ### 3) Configure environment variables in Vercel
 - `DATABASE_URL_UNPOOLED` (or `POSTGRES_URL_NON_POOLING`) = Neon direct connection string (preferred)
 - `DATABASE_URL` = Neon connection string fallback
+- `ASKLOG_RUNTIME_ENV` = `staging` (preview) or `production` (prod)
+- `ASKLOG_PRODUCTION_DB_HOSTS` = production DB host allowlist used by startup guard
 - `ASKLOG_SESSION_SECRET` = long random secret (>=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` = `asklog_session`
 - `ASKLOG_COOKIE_SECURE` = `true` (production HTTPS)
+- `ASKLOG_TRUST_VERCEL_HEADERS` = `true` (Vercel)
+- `ASKLOG_TRUSTED_PROXY_CIDRS` = your real proxy/load-balancer CIDRs
 - `ASKLOG_CSRF_COOKIE_NAME` = `asklog_csrf` (optional override)
 - `ASKLOG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` = `10` (optional)
 - `ASKLOG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` = `600` (optional)
@@ -99,6 +107,8 @@ Set these explicitly in your local `.env` and in deployment secrets.
 
 - `DATABASE_URL_UNPOOLED` / `POSTGRES_URL_NON_POOLING` (preferred direct/unpooled URL on Vercel/Neon)
 - `DATABASE_URL` (fallback app connection string)
+- `ASKLOG_RUNTIME_ENV` (default `local`; use `staging` for preview, `production` for prod)
+- `ASKLOG_PRODUCTION_DB_HOSTS` (comma-separated protected DB hosts; non-production runtime refuses matching hosts)
 - `ASKLOG_SESSION_SECRET` (required, >=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` (default `asklog_session`)
 - `ASKLOG_COOKIE_SECURE` (default `false`; set `true` in production)
@@ -111,6 +121,23 @@ Set these explicitly in your local `.env` and in deployment secrets.
 - `ASKLOG_BOOTSTRAP_ADMIN_PASSWORD` (required, >=12 chars + upper/lower/digit/symbol)
 
 Startup fails if required security env vars are missing.
+
+## Environment layering (recommended)
+- `local`:
+  - Docker Compose + local Postgres.
+  - `ASKLOG_RUNTIME_ENV=local`
+  - `ASKLOG_COOKIE_SECURE=false`
+  - `ASKLOG_TRUST_VERCEL_HEADERS=false`
+- `staging`:
+  - Vercel Preview + Neon branch/database (not production branch).
+  - `ASKLOG_RUNTIME_ENV=staging`
+  - `ASKLOG_COOKIE_SECURE=true`
+  - `ASKLOG_TRUST_VERCEL_HEADERS=true`
+- `production`:
+  - Vercel Production + Neon production branch/database.
+  - `ASKLOG_RUNTIME_ENV=production`
+  - `ASKLOG_COOKIE_SECURE=true`
+  - `ASKLOG_TRUST_VERCEL_HEADERS=true`
 
 ## MVP routes
 - `GET /` all posts (newest first)
