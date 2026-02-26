@@ -819,6 +819,11 @@ select:focus {
   letter-spacing: -0.01em;
 }
 
+.block-editor-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .copy-btn {
   min-width: 8.5rem;
 }
@@ -1285,6 +1290,7 @@ select:focus {
   }
 
   .section-head .btn,
+  .block-editor-actions .btn,
   .card-head .btn,
   .pagination .btn {
     width: auto;

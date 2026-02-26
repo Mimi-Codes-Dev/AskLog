@@ -19,7 +19,6 @@
       <div class="stack prompt-block-editor" data-post-block-editor data-max-blocks="{{ post_block_max }}">
         <div class="section-head">
           <h2>Prompt/Response Pairs</h2>
-          <button class="btn btn--secondary" type="button" data-add-block>Add Pair</button>
         </div>
         <p class="meta">At least 1 pair, up to {{ post_block_max }} pairs.</p>
         <div class="stack" data-block-list>
@@ -36,6 +35,9 @@
               <button class="btn btn--secondary" type="button" data-remove-block>Remove Pair</button>
             </article>
           {% endfor %}
+        </div>
+        <div class="block-editor-actions">
+          <button class="btn btn--secondary" type="button" data-add-block>Add Pair</button>
         </div>
         <template data-block-template>
           <article class="card stack" data-block-item>
