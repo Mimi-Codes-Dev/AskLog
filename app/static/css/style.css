@@ -308,6 +308,14 @@ a:hover {
   letter-spacing: -0.015em;
 }
 
+/* Post detail titles must break long unspaced text so the page can keep shrinking. */
+#post-top.page-title {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .section-title {
   margin: 0;
   font-size: 1.18rem;
