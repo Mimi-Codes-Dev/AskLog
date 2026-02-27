@@ -115,6 +115,7 @@ function initPostSectionNav() {
 
   const mainContent = document.querySelector(".site-main");
   const minGap = 24;
+  const viewportPadding = 12;
   const updateFloatingTocVisibility = () => {
     if (!mainContent) {
       return;
@@ -129,8 +130,10 @@ function initPostSectionNav() {
     }
     const mainRect = mainContent.getBoundingClientRect();
     const tocRect = toc.getBoundingClientRect();
-    const isOverlapping = tocRect.left < (mainRect.right + minGap);
-    toc.classList.toggle("post-toc--hidden", isOverlapping);
+    const isOverlappingMain = tocRect.left < (mainRect.right + minGap);
+    const isOverflowingViewport = tocRect.right > (window.innerWidth - viewportPadding);
+    const shouldHide = isOverlappingMain || isOverflowingViewport;
+    toc.classList.toggle("post-toc--hidden", shouldHide);
   };
 
   let resizeRafId = 0;
