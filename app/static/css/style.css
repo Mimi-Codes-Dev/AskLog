@@ -198,6 +198,11 @@ a:hover {
 
 .site-nav[data-nav-mode="collapsed"] .nav-account {
   justify-content: center;
+  order: 2;
+}
+
+.site-nav[data-nav-mode="collapsed"] .nav-controls {
+  order: 1;
 }
 
 .nav-left,
@@ -243,11 +248,14 @@ a:hover {
   align-items: center;
   gap: var(--space-2);
   flex-wrap: nowrap;
+  order: 2;
 }
 
 .nav-account {
   display: flex;
   align-items: center;
+  min-width: 0;
+  order: 1;
 }
 
 .nav-link {
@@ -378,6 +386,18 @@ a:hover {
 .post-title-link {
   color: #0f2648;
   font-size: 1.05rem;
+}
+
+.card--post .card-head {
+  min-width: 0;
+}
+
+.card--post .post-title-link {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .post-title-link::after {
