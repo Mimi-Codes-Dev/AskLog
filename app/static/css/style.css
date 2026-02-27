@@ -1297,6 +1297,7 @@ select:focus {
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
   transition: box-shadow 140ms ease, border-color 140ms ease;
+  container-type: inline-size;
 }
 
 .vote-panel:hover {
@@ -1451,6 +1452,34 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(78, 140, 239, 0.3);
 }
 
+@container (max-width: 44rem) {
+  .vote-layout {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .vote-meta {
+    width: 100%;
+  }
+
+  .vote-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .vote-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    justify-content: stretch;
+    width: 100%;
+  }
+
+  .vote-actions form,
+  .vote-actions .btn {
+    width: 100%;
+  }
+}
+
 .comment-list {
   margin-top: var(--space-2);
 }
@@ -1535,43 +1564,10 @@ select:focus {
     grid-template-columns: 1fr;
   }
 
-  .vote-layout {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-
-  .vote-actions {
-    justify-content: flex-start;
-  }
-
   .admin-dashboard-grid,
   .audit-filter-form,
   .audit-meta {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 1100px) {
-  .vote-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .vote-meta {
-    width: 100%;
-  }
-
-  .vote-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    width: 100%;
-  }
-
-  .vote-actions form,
-  .vote-actions .btn {
-    width: 100%;
   }
 }
 
