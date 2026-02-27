@@ -1,5 +1,47 @@
 # AskLog Handoff Log
 
+## 2026-02-27 - CJK search path now bypasses FTS ranking
+- What changed:
+  - Refined index search branching so CJK queries use fallback `ILIKE` filter only and no FTS rank expressions.
+  - CJK query ordering now uses `posts.created_at DESC`.
+  - Non-CJK query behavior remains FTS-first (`FTS OR fallback`) with relevance ranking.
+- Files touched:
+  - `app/main.py`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Static review of search branch SQL construction to ensure CJK branch does not reference `websearch_to_tsquery` or `@@`.
+- Open items:
+  - Monitor CJK fallback latency on larger datasets; consider trigram indexes (`pg_trgm`) if needed.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Verify `/` with `q=中文` and `q=english` in browser for expected ordering behavior.
+- Risks/notes:
+  - CJK search relevance currently relies on recency rather than FTS score.
+
+## 2026-02-27 - Hybrid search: keep FTS and add CJK fallback matching
+- What changed:
+  - Updated index search logic to keep PostgreSQL FTS relevance ranking while adding `ILIKE` fallback matching.
+  - Added CJK query detection so Chinese/Japanese/Korean searches use fallback matching for better recall.
+  - Retained existing `/` route and query surface (`q`, `sort`, `page`) with no API changes.
+- Files touched:
+  - `app/main.py`
+  - `tests/test_security_flows.py`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Static review of search SQL construction paths (FTS branch + CJK fallback branch).
+  - Updated SQL-shape tests to assert fallback clauses are present and CJK query path emits `ILIKE` matching.
+- Open items:
+  - If search latency increases on large datasets, consider adding `pg_trgm` extension and trigram indexes.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Manually verify `/` search with English and Chinese terms against known seeded posts.
+- Risks/notes:
+  - Fallback `ILIKE` path may be slower on large tables without trigram indexes.
+
 ## 2026-02-26 - Password management flows (self-service + admin reset)
 - What changed:
   - Added self-service password change page and handler:

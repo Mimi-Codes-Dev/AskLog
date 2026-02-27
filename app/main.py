@@ -87,6 +87,7 @@ MARKDOWN_ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
 MATH_INLINE_PATTERN = re.compile(r"\\\((.+?)\\\)", re.DOTALL)
 MATH_BLOCK_PATTERN = re.compile(r"\\\[(.+?)\\\]", re.DOTALL)
 FENCED_CODE_BLOCK_PATTERN = re.compile(r"(```[\s\S]*?```)")
+CJK_QUERY_PATTERN = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u3040-\u30FF\uAC00-\uD7AF]")
 
 
 def parse_bool_env(name: str, default: bool) -> bool:
@@ -175,6 +176,10 @@ def parse_csv_items(raw: str) -> list[str]:
     if not raw.strip():
         return []
     return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def contains_cjk(text: str) -> bool:
+    return bool(CJK_QUERY_PATTERN.search(text or ""))
 
 
 def build_form_blocks_for_render(prompts: list[str] | None, responses: list[str] | None) -> list[dict[str, str]]:
@@ -925,49 +930,77 @@ def index(
     )
 
     if search_query:
-        ts_query = func.websearch_to_tsquery("simple", search_query)
-        rank_expr = func.ts_rank(search_vector, ts_query)
-        block_search_vector = func.to_tsvector(
-            "simple",
-            func.concat(
-                func.coalesce(PostPromptResponseBlock.prompt, ""),
-                " ",
-                func.coalesce(PostPromptResponseBlock.response, ""),
-            ),
-        )
-        block_rank_expr = (
-            select(
-                func.coalesce(
-                    func.sum(
-                        func.ts_rank(
-                            block_search_vector,
-                            ts_query,
-                        )
-                    ),
-                    0.0,
+        search_pattern = f"%{search_query}%"
+        fallback_block_match_subquery = (
+            select(PostPromptResponseBlock.post_id)
+            .where(
+                or_(
+                    PostPromptResponseBlock.prompt.ilike(search_pattern),
+                    PostPromptResponseBlock.response.ilike(search_pattern),
                 )
             )
-            .where(PostPromptResponseBlock.post_id == Post.id)
-            .scalar_subquery()
-        )
-        combined_rank_expr = (rank_expr * 2.0) + block_rank_expr
-        block_match_subquery = (
-            select(PostPromptResponseBlock.post_id)
-            .where(block_search_vector.op("@@")(ts_query))
             .distinct()
         )
-        search_filter = or_(
-            search_vector.op("@@")(ts_query),
-            Post.id.in_(block_match_subquery),
+        fallback_search_filter = or_(
+            Post.title.ilike(search_pattern),
+            cast(Post.tags, String).ilike(search_pattern),
+            Post.id.in_(fallback_block_match_subquery),
         )
-        total_posts = session.exec(select(func.count()).select_from(Post).where(search_filter)).one()
-        posts_query = (
-            select(Post)
-            .where(search_filter)
-            .order_by(desc(combined_rank_expr), desc(Post.created_at))
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
+        if contains_cjk(search_query):
+            search_filter = fallback_search_filter
+            total_posts = session.exec(select(func.count()).select_from(Post).where(search_filter)).one()
+            posts_query = (
+                select(Post)
+                .where(search_filter)
+                .order_by(desc(Post.created_at))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        else:
+            ts_query = func.websearch_to_tsquery("simple", search_query)
+            rank_expr = func.ts_rank(search_vector, ts_query)
+            block_search_vector = func.to_tsvector(
+                "simple",
+                func.concat(
+                    func.coalesce(PostPromptResponseBlock.prompt, ""),
+                    " ",
+                    func.coalesce(PostPromptResponseBlock.response, ""),
+                ),
+            )
+            block_rank_expr = (
+                select(
+                    func.coalesce(
+                        func.sum(
+                            func.ts_rank(
+                                block_search_vector,
+                                ts_query,
+                            )
+                        ),
+                        0.0,
+                    )
+                )
+                .where(PostPromptResponseBlock.post_id == Post.id)
+                .scalar_subquery()
+            )
+            combined_rank_expr = (rank_expr * 2.0) + block_rank_expr
+            block_match_subquery = (
+                select(PostPromptResponseBlock.post_id)
+                .where(block_search_vector.op("@@")(ts_query))
+                .distinct()
+            )
+            fts_search_filter = or_(
+                search_vector.op("@@")(ts_query),
+                Post.id.in_(block_match_subquery),
+            )
+            search_filter = or_(fts_search_filter, fallback_search_filter)
+            total_posts = session.exec(select(func.count()).select_from(Post).where(search_filter)).one()
+            posts_query = (
+                select(Post)
+                .where(search_filter)
+                .order_by(desc(combined_rank_expr), desc(Post.created_at))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
     else:
         total_posts = session.exec(select(func.count()).select_from(Post)).one()
         hot_score_expr = (
