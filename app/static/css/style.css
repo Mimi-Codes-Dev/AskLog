@@ -552,6 +552,31 @@ form {
   background: #4a262f;
 }
 
+[data-theme="dark"] .comments-section .btn {
+  border-color: transparent;
+}
+
+[data-theme="dark"] .comments-section .btn:hover {
+  box-shadow: 0 1px 3px rgba(7, 13, 24, 0.52);
+}
+
+[data-theme="dark"] .comments-section .btn--secondary {
+  background: #223154;
+}
+
+[data-theme="dark"] .comments-section .btn--secondary:hover {
+  background: #2a3b63;
+}
+
+[data-theme="dark"] .comments-section .btn--danger {
+  background: #4a262f;
+  color: #ffb3aa;
+}
+
+[data-theme="dark"] .comments-section .btn--danger:hover {
+  background: #5a2e38;
+}
+
 [data-theme="dark"] .hero {
   background: linear-gradient(124deg, #16243f 0%, #111c33 68%, #0f1729 100%);
   border-color: #314468;
@@ -1225,6 +1250,44 @@ select:focus {
   min-width: 8rem;
 }
 
+.comments-section .btn {
+  padding: 0.42rem 0.7rem;
+  font-size: 0.92rem;
+  line-height: 1.18;
+  border-color: transparent;
+  box-shadow: none;
+  transition: background-color 140ms ease, box-shadow 140ms ease, transform 90ms ease;
+}
+
+.comments-section .btn:hover {
+  box-shadow: 0 1px 3px rgba(16, 33, 61, 0.18);
+}
+
+.comments-section .btn:active {
+  transform: translateY(1px);
+}
+
+.comments-section .btn:focus-visible {
+  outline: 3px solid #bed8ff;
+  outline-offset: 1px;
+}
+
+.comments-section .btn--secondary {
+  background: #e7eef8;
+}
+
+.comments-section .btn--secondary:hover {
+  background: #d8e4f2;
+}
+
+.comments-section .btn--danger {
+  background: #ffe7e3;
+}
+
+.comments-section .btn--danger:hover {
+  background: #ffd9d3;
+}
+
 .vote-panel {
   display: grid;
   gap: var(--space-2);
@@ -1398,12 +1461,35 @@ select:focus {
 
 .comment-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-2);
+  justify-content: space-between;
 }
 
 .comment-actions .btn {
   width: auto;
+}
+
+.comment-actions-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.comment-actions-danger {
+  align-items: center;
+  border-left: 1px solid var(--color-border);
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  margin-left: auto;
+  padding-left: var(--space-2);
+}
+
+[data-theme="dark"] .comment-actions-danger {
+  border-left-color: #2c3d61;
 }
 
 .comment-vote-stats {
@@ -1535,6 +1621,29 @@ select:focus {
   .card-head .btn,
   .pagination .btn {
     width: auto;
+  }
+
+  .comment-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .comment-actions-main {
+    width: 100%;
+  }
+
+  .comment-actions-danger {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+    justify-content: flex-start;
+    margin-left: 0;
+    padding-left: 0;
+    padding-top: var(--space-2);
+    width: 100%;
+  }
+
+  [data-theme="dark"] .comment-actions-danger {
+    border-top-color: #2c3d61;
   }
 
   .rendered-markdown {
