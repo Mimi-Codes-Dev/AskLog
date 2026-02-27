@@ -1495,7 +1495,7 @@ select:focus {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 820px) {
   .container {
     width: min(1024px, 100% - 1rem);
     padding-top: var(--space-4);
