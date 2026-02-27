@@ -75,6 +75,7 @@ This repo supports Vercel deployment using:
 - `ASKLOG_TRUST_VERCEL_HEADERS` = `true` (Vercel)
 - `ASKLOG_TRUSTED_PROXY_CIDRS` = your real proxy/load-balancer CIDRs
 - `ASKLOG_CSRF_COOKIE_NAME` = `asklog_csrf` (optional override)
+- `ASKLOG_GOOGLE_TAG_ID` = your GA4 measurement id (for example `G-XXXXXXXXXX`; only used in production runtime)
 - `ASKLOG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` = `10` (optional)
 - `ASKLOG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` = `600` (optional)
 - `ASKLOG_BOOTSTRAP_ADMIN_USERNAME` = your admin username
@@ -114,6 +115,7 @@ Set these explicitly in your local `.env` and in deployment secrets.
 - `ASKLOG_COOKIE_SECURE` (default `false`; set `true` in production)
 - `ASKLOG_TRUST_VERCEL_HEADERS` (default `true`; trust Vercel platform headers such as `x-real-ip` / `x-forwarded-proto`)
 - `ASKLOG_CSRF_COOKIE_NAME` (default `asklog_csrf`)
+- `ASKLOG_GOOGLE_TAG_ID` (optional; must match `G-...`; injected only when `ASKLOG_RUNTIME_ENV=production`)
 - `ASKLOG_TRUSTED_PROXY_CIDRS` (default `127.0.0.1/32,::1/128`; trust `X-Forwarded-*` only when request peer IP is in these CIDRs)
 - `ASKLOG_LOGIN_RATE_LIMIT_MAX_ATTEMPTS` (default `10`)
 - `ASKLOG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` (default `600`)
@@ -138,6 +140,7 @@ Startup fails if required security env vars are missing.
   - `ASKLOG_RUNTIME_ENV=production`
   - `ASKLOG_COOKIE_SECURE=true`
   - `ASKLOG_TRUST_VERCEL_HEADERS=true`
+  - Optional analytics: set `ASKLOG_GOOGLE_TAG_ID=G-XXXXXXXXXX`
 
 ## MVP routes
 - `GET /` all posts (newest first)

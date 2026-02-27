@@ -123,3 +123,26 @@
   - `app/main.py`
   - `tests/test_security_flows.py`
   - `docs/PROJECT_SNAPSHOT.md`
+
+## D010 - GA4 uses env-driven measurement ID with production-only enablement
+- Date: 2026-02-27
+- Status: Accepted
+- Decision:
+  - Add `ASKLOG_GOOGLE_TAG_ID` as the only analytics input (measurement ID format `G-...`).
+  - Enable Google tag injection only when `ASKLOG_RUNTIME_ENV=production` and ID is valid.
+  - Keep CSP strict by default; allow GA domains only when analytics is enabled.
+  - Avoid inline analytics JavaScript; use local static bootstrap (`/static/js/google_tag.js`) to keep `script-src` free of `unsafe-inline`.
+- Why:
+  - Avoid raw snippet HTML injection risk and reduce config mistakes.
+  - Prevent non-production traffic from polluting analytics.
+  - Preserve current defense-in-depth CSP posture.
+- Tradeoffs:
+  - Staging cannot validate GA events unless runtime is set to production.
+  - GA provider-specific domains are now explicitly managed in CSP policy logic.
+- Impacted areas:
+  - `app/main.py`
+  - `app/templates/layout.html`
+  - `app/static/js/google_tag.js`
+  - `.env.example`
+  - `README.md`
+  - `tests/test_security_flows.py`
