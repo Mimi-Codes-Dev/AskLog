@@ -20,7 +20,10 @@
       <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
       <div><strong>Model:</strong> {{ post.model or "-" }}</div>
       <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
-      <div><strong>Tags:</strong> {{ post.tags | join(", ") if post.tags else "-" }}</div>
+      <div>
+        <strong>Tags:</strong>
+        <span class="post-meta-value post-meta-value--tags">{{ post.tags | join(", ") if post.tags else "-" }}</span>
+      </div>
     </div>
     {% if can_edit or can_delete %}
       <div class="post-summary-actions">
