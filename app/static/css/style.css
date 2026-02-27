@@ -494,6 +494,19 @@ a:hover {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.post-meta-grid > div {
+  min-width: 0;
+}
+
+.post-meta-value {
+  white-space: normal;
+}
+
+.post-meta-value--tags {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .post-summary-actions {
   display: flex;
   justify-content: flex-end;
