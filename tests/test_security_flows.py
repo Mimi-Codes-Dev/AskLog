@@ -749,7 +749,7 @@ def test_index_search_keeps_relevance_sort_even_with_sort_param(client_ctx):
     assert "order by ts_rank" in combined_sql or "sum(ts_rank" in combined_sql
 
 
-def test_index_cards_show_vote_score_and_breakdown(client_ctx):
+def test_index_cards_show_net_vote_score(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(title="vote-card-target", created_at=utcnow(), updated_at=utcnow())
     fake_session.add(post)
@@ -783,7 +783,9 @@ def test_index_cards_show_vote_score_and_breakdown(client_ctx):
 
     page = client.get("/")
     assert page.status_code == 200
-    assert "Votes +1 (↑2 / ↓1)" in page.text
+    assert "meta-pill--net" in page.text
+    assert "Net" in page.text
+    assert re.search(r'meta-pill-value">\+1<', page.text) is not None
 
 
 def test_post_detail_queries_use_post_scoped_filters(client_ctx):

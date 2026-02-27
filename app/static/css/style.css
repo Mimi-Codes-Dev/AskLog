@@ -383,9 +383,18 @@ a:hover {
   flex-wrap: wrap;
 }
 
+.card-head--post {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: flex-start;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+}
+
 .post-title-link {
   color: #0f2648;
   font-size: 1.05rem;
+  line-height: 1.35;
 }
 
 .card--post .card-head {
@@ -393,11 +402,16 @@ a:hover {
 }
 
 .card--post .post-title-link {
+  grid-column: 1;
   display: block;
   max-width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .post-title-link::after {
@@ -413,6 +427,56 @@ a:hover {
 .card--clickable:focus-within {
   border-color: #9cb8e5;
   box-shadow: 0 0 0 3px #d7e7ff;
+}
+
+.post-author-badge {
+  grid-column: 2;
+  justify-self: end;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.post-meta-row {
+  margin-top: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 0.22rem 0.58rem;
+  background: var(--color-surface-muted);
+  color: var(--color-muted);
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+
+.meta-pill-label {
+  font-weight: 700;
+}
+
+.meta-pill--net {
+  color: #1b3f76;
+}
+
+.meta-pill-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .meta,
@@ -535,6 +599,17 @@ form {
 
 [data-theme="dark"] .post-title-link:hover {
   color: #9dc0ff;
+}
+
+[data-theme="dark"] .post-author-badge,
+[data-theme="dark"] .meta-pill {
+  background: #16233c;
+  border-color: #324867;
+  color: #c0cde2;
+}
+
+[data-theme="dark"] .meta-pill--net {
+  color: #bcd8ff;
 }
 
 [data-theme="dark"] input,
@@ -1691,6 +1766,10 @@ select:focus {
   .search-form input[type="search"] {
     min-width: 0;
     width: 100%;
+  }
+
+  .post-meta-row {
+    gap: var(--space-1);
   }
 
   .pagination {
