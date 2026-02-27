@@ -105,3 +105,21 @@
   - `app/templates/admin_users.html`
   - `app/templates/layout.html`
   - `tests/test_security_flows.py`
+
+## D009 - Keep FTS relevance and add CJK fallback matching for index search
+- Date: 2026-02-27
+- Status: Accepted
+- Decision:
+  - Keep PostgreSQL FTS (`websearch_to_tsquery` + `ts_rank`) as the primary relevance mechanism for non-CJK queries.
+  - Add CJK query detection and fallback `ILIKE` matching against post title/tags and prompt/response blocks.
+  - For CJK queries, bypass FTS ranking and order by `posts.created_at DESC`.
+- Why:
+  - `simple` FTS tokenization has poor Chinese/Japanese/Korean recall in this app's current setup.
+  - A hybrid strategy improves CJK discoverability without discarding existing FTS relevance behavior.
+- Tradeoffs:
+  - Fallback `ILIKE` may cost more on large datasets without trigram indexes.
+  - Search behavior becomes conditional by query text class (CJK vs non-CJK), including ordering strategy.
+- Impacted areas:
+  - `app/main.py`
+  - `tests/test_security_flows.py`
+  - `docs/PROJECT_SNAPSHOT.md`

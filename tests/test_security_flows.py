@@ -638,8 +638,38 @@ def test_search_sql_includes_block_rank_expression(client_ctx):
     assert "sum(ts_rank" in combined_sql
     assert "websearch_to_tsquery" in combined_sql
     assert "@@" in combined_sql
-    assert "post_prompt_response_blocks.prompt ilike" not in combined_sql
-    assert "post_prompt_response_blocks.response ilike" not in combined_sql
+    assert "lower(posts.title) like lower(" in combined_sql
+    assert "lower(cast(posts.tags as" in combined_sql
+    assert "post_prompt_response_blocks.prompt" in combined_sql
+    assert "post_prompt_response_blocks.response" in combined_sql
+    assert "like lower(" in combined_sql
+
+
+def test_search_sql_uses_ilike_fallback_for_cjk_query(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(title="中文搜尋目標", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post)
+    fake_session.add(
+        PostPromptResponseBlock(
+            post_id=post.id,
+            position=1,
+            prompt="這是一段中文 prompt",
+            response="這是一段中文 response",
+            created_at=utcnow(),
+            updated_at=utcnow(),
+        )
+    )
+
+    page = client.get("/?q=中文")
+    assert page.status_code == 200
+    combined_sql = "\n".join(fake_session.exec_statements).lower()
+    assert "lower(posts.title) like lower(" in combined_sql
+    assert "lower(cast(posts.tags as" in combined_sql
+    assert "post_prompt_response_blocks.prompt" in combined_sql
+    assert "post_prompt_response_blocks.response" in combined_sql
+    assert "like lower(" in combined_sql
+    assert "websearch_to_tsquery" not in combined_sql
+    assert "@@" not in combined_sql
 
 
 def test_index_sort_defaults_to_latest(client_ctx):

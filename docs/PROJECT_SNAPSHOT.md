@@ -1,6 +1,6 @@
 # AskLog Project Snapshot
 
-Last updated: 2026-02-26
+Last updated: 2026-02-27
 
 ## 1) Product Goal
 - AskLog is a FastAPI web app for storing and browsing human-written AI prompt/response posts.
@@ -88,8 +88,10 @@ Last updated: 2026-02-26
 
 ## 7) Search, Sort, and Rendering Behavior
 - Index search (`q`):
-  - PostgreSQL full-text search on post title/tags plus prompt/response blocks.
-  - relevance ranking uses weighted expression from post + block rank.
+  - Non-CJK queries use PostgreSQL full-text search on post title/tags plus prompt/response blocks.
+  - CJK queries (Chinese/Japanese/Korean characters) use `ILIKE` fallback against title/tags and prompt/response blocks.
+  - Non-CJK query results are ranked by weighted FTS score (post + block rank), then recency.
+  - CJK query results are ordered by recency (`posts.created_at DESC`) and do not use FTS rank expressions.
 - Index sort (no `q`):
   - `latest` (default), `hot` (vote score), `comments` (non-deleted comment count).
 - Post detail:
