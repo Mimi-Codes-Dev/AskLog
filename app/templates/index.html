@@ -49,7 +49,7 @@
               <time data-localize="datetime" datetime="{{ item.post.created_at.isoformat() }}">{{ item.post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
             </span>
             <span class="meta-pill meta-pill--net">
-              <span class="meta-pill-label">Net</span>
+              <span class="meta-pill-label">Net votes</span>
               <span class="meta-pill-value">{{ "%+d"|format(item.vote_score) }}</span>
             </span>
           </div>

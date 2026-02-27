@@ -784,7 +784,7 @@ def test_index_cards_show_net_vote_score(client_ctx):
     page = client.get("/")
     assert page.status_code == 200
     assert "meta-pill--net" in page.text
-    assert "Net" in page.text
+    assert "Net votes" in page.text
     assert re.search(r'meta-pill-value">\+1<', page.text) is not None
 
 

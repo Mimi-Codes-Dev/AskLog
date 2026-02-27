@@ -54,7 +54,7 @@
               <span class="sr-only">Downvotes: {{ downvote_count }}</span>
             </article>
             <article class="vote-stat vote-stat--net">
-              <p class="vote-stat-label">Score</p>
+              <p class="vote-stat-label">Net votes</p>
               <p class="vote-stat-value" data-vote-value="score">{{ "%+d"|format(vote_net) }}</p>
             </article>
           </div>
@@ -172,7 +172,7 @@
             </div>
             <div class="rendered-markdown">{{ item.content_html | safe }}</div>
             <div class="comment-vote-stats meta" data-comment-id="{{ item.comment.id }}" data-comment-vote-stats>
-              Votes <span data-vote-value="score">{{ item.vote_score }}</span> (↑<span data-vote-value="up">{{ item.vote_up_count }}</span> / ↓<span data-vote-value="down">{{ item.vote_down_count }}</span>)
+              Net votes <span data-vote-value="score">{{ item.vote_score }}</span> (↑<span data-vote-value="up">{{ item.vote_up_count }}</span> / ↓<span data-vote-value="down">{{ item.vote_down_count }}</span>)
             </div>
             <div class="comment-actions">
               <div class="comment-actions-main">
@@ -257,7 +257,7 @@
                     </div>
                     <div class="rendered-markdown">{{ reply.content_html | safe }}</div>
                     <div class="comment-vote-stats meta" data-comment-id="{{ reply.comment.id }}" data-comment-vote-stats>
-                      Votes <span data-vote-value="score">{{ reply.vote_score }}</span> (↑<span data-vote-value="up">{{ reply.vote_up_count }}</span> / ↓<span data-vote-value="down">{{ reply.vote_down_count }}</span>)
+                      Net votes <span data-vote-value="score">{{ reply.vote_score }}</span> (↑<span data-vote-value="up">{{ reply.vote_up_count }}</span> / ↓<span data-vote-value="down">{{ reply.vote_down_count }}</span>)
                     </div>
                     <div class="comment-actions">
                       <div class="comment-actions-main">
