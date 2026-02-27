@@ -85,14 +85,6 @@
                 Downvote
               </button>
             </form>
-            <form method="post" action="/post/{{ post.id }}/vote">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
-              <input type="hidden" name="vote" value="clear" />
-              <button class="btn btn--secondary vote-btn" data-vote-action="clear" type="submit">
-                Clear
-              </button>
-            </form>
           </div>
         {% else %}
           <p class="meta vote-login-hint">Login to vote on this post.</p>
@@ -197,12 +189,6 @@
                     <input type="hidden" name="vote" value="down" />
                     <button class="btn {{ 'btn--danger' if item.my_vote == -1 else 'btn--secondary' }}" data-vote-action="down" type="submit">Downvote</button>
                   </form>
-                  <form method="post" action="/post/{{ post.id }}/comments/{{ item.comment.id }}/vote">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                    <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
-                    <input type="hidden" name="vote" value="clear" />
-                    <button class="btn btn--secondary" data-vote-action="clear" type="submit">Clear</button>
-                  </form>
                   <button
                     class="btn btn--secondary comment-reply-toggle"
                     type="button"
@@ -287,12 +273,6 @@
                             <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
                             <input type="hidden" name="vote" value="down" />
                             <button class="btn {{ 'btn--danger' if reply.my_vote == -1 else 'btn--secondary' }}" data-vote-action="down" type="submit">Downvote</button>
-                          </form>
-                          <form method="post" action="/post/{{ post.id }}/comments/{{ reply.comment.id }}/vote">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                            <input type="hidden" name="comment_sort" value="{{ comment_sort }}" />
-                            <input type="hidden" name="vote" value="clear" />
-                            <button class="btn btn--secondary" data-vote-action="clear" type="submit">Clear</button>
                           </form>
                         {% endif %}
                       </div>

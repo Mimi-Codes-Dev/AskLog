@@ -285,10 +285,6 @@ function setPostVoteButtonsState(group, myVote) {
       button.className = myVote === -1
         ? "btn vote-btn btn--danger vote-btn--active vote-btn--active-down"
         : "btn vote-btn btn--secondary";
-      return;
-    }
-    if (action === "clear") {
-      button.className = "btn btn--secondary vote-btn";
     }
   });
 }
@@ -302,10 +298,6 @@ function setCommentVoteButtonsState(group, myVote) {
     }
     if (action === "down") {
       button.className = myVote === -1 ? "btn btn--danger" : "btn btn--secondary";
-      return;
-    }
-    if (action === "clear") {
-      button.className = "btn btn--secondary";
     }
   });
 }

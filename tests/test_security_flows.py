@@ -1569,7 +1569,7 @@ def test_comment_reply_supports_one_level_and_rejects_nested_reply(client_ctx):
     assert nested_resp.status_code == 400
 
 
-def test_comment_vote_switch_and_clear(client_ctx):
+def test_comment_vote_switch_and_reclick_clears(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     voter = _make_user("comment-voter")
     post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
@@ -1611,7 +1611,7 @@ def test_comment_vote_switch_and_clear(client_ctx):
 
     clear = client.post(
         f"/post/{post.id}/comments/{comment.id}/vote",
-        data={"vote": "clear", "csrf_token": csrf_token},
+        data={"vote": "down", "csrf_token": csrf_token},
         follow_redirects=False,
     )
     assert clear.status_code == 303
@@ -1861,7 +1861,7 @@ def test_vote_requires_login_and_csrf(client_ctx):
     assert no_csrf.status_code == 403
 
 
-def test_vote_switch_and_clear_updates_counts_and_audit(client_ctx):
+def test_vote_switch_and_reclick_clears_updates_counts_and_audit(client_ctx):
     client, fake_session, app_main, monkeypatch = client_ctx
     voter = _make_user("voter-2")
     post = Post(title="p", created_at=utcnow(), updated_at=utcnow())
@@ -1893,7 +1893,7 @@ def test_vote_switch_and_clear_updates_counts_and_audit(client_ctx):
 
     clear = client.post(
         f"/post/{post.id}/vote",
-        data={"vote": "clear", "csrf_token": csrf_token},
+        data={"vote": "down", "csrf_token": csrf_token},
         follow_redirects=False,
     )
     assert clear.status_code == 303
