@@ -1435,7 +1435,10 @@ def vote_comment(
     )
     before_vote = existing_vote.vote if existing_vote else 0
 
-    if clean_vote == "clear":
+    requested_vote = 0 if clean_vote == "clear" else (1 if clean_vote == "up" else -1)
+    should_clear = requested_vote == 0 or before_vote == requested_vote
+
+    if should_clear:
         if existing_vote is not None:
             session.delete(existing_vote)
         add_audit_log(
@@ -1475,7 +1478,7 @@ def vote_comment(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
-    after_vote = 1 if clean_vote == "up" else -1
+    after_vote = requested_vote
     if existing_vote is None:
         existing_vote = CommentVote(
             comment_id=comment.id,
@@ -1554,7 +1557,10 @@ def vote_post(
     existing_vote = next((item for item in votes if item.user_id == current_user.id), None)
     before_vote = existing_vote.vote if existing_vote else 0
 
-    if clean_vote == "clear":
+    requested_vote = 0 if clean_vote == "clear" else (1 if clean_vote == "up" else -1)
+    should_clear = requested_vote == 0 or before_vote == requested_vote
+
+    if should_clear:
         if existing_vote is not None:
             session.delete(existing_vote)
         add_audit_log(
@@ -1593,7 +1599,7 @@ def vote_post(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
-    after_vote = 1 if clean_vote == "up" else -1
+    after_vote = requested_vote
     if existing_vote is None:
         existing_vote = PostVote(
             post_id=post.id,
