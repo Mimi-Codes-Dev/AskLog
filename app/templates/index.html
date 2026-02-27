@@ -39,14 +39,19 @@
     <section class="stack">
       {% for item in post_cards %}
         <article class="card card--post card--clickable">
-          <div class="card-head">
+          <div class="card-head card-head--post">
             <a class="post-title-link" href="/post/{{ item.post.id }}"><strong>{{ item.post.title }}</strong></a>
+            <span class="post-author-badge">{{ item.post.author_username or "unknown" }}</span>
           </div>
-          <div class="meta">
-            Created:
-            <time data-localize="datetime" datetime="{{ item.post.created_at.isoformat() }}">{{ item.post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
-            | By: {{ item.post.author_username or "unknown" }}
-            | Votes {{ "%+d"|format(item.vote_score) }} (↑{{ item.vote_up_count }} / ↓{{ item.vote_down_count }})
+          <div class="post-meta-row" aria-label="Post metadata">
+            <span class="meta-pill">
+              <span class="meta-pill-label">Created</span>
+              <time data-localize="datetime" datetime="{{ item.post.created_at.isoformat() }}">{{ item.post.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+            </span>
+            <span class="meta-pill meta-pill--net">
+              <span class="meta-pill-label">Net</span>
+              <span class="meta-pill-value">{{ "%+d"|format(item.vote_score) }}</span>
+            </span>
           </div>
         </article>
       {% endfor %}
