@@ -6,23 +6,48 @@
   </section>
 
   <section class="card stack post-summary-card">
-    <div class="card-head">
-      <span class="meta">
-        Created:
-        <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ created_at_display }}</time>
+    <div class="data-grid post-meta-grid post-meta-grid--top">
+      <div class="post-meta-item">
+        <p class="post-meta-label">Author</p>
+        <p class="post-meta-content">{{ post.author_username or "unknown" }}</p>
+      </div>
+      <div class="post-summary-timebar{% if show_updated_at %} post-summary-timebar--dual{% endif %}">
+        <span class="post-summary-time-item">
+          <span class="post-summary-time-label">Created</span>
+          <time data-localize="datetime" datetime="{{ post.created_at.isoformat() }}">{{ created_at_display }}</time>
+        </span>
         {% if show_updated_at %}
-          | Updated:
-          <time data-localize="datetime" datetime="{{ post.updated_at.isoformat() }}">{{ updated_at_display }}</time>
+          <span class="post-summary-time-item">
+            <span class="post-summary-time-label">Updated</span>
+            <time data-localize="datetime" datetime="{{ post.updated_at.isoformat() }}">{{ updated_at_display }}</time>
+          </span>
         {% endif %}
-      </span>
+      </div>
     </div>
-    <div class="data-grid post-meta-grid">
-      <div><strong>Author:</strong> {{ post.author_username or "unknown" }}</div>
-      <div><strong>Model:</strong> {{ post.model or "-" }}</div>
-      <div><strong>Model version:</strong> {{ post.model_version or "-" }}</div>
-      <div>
-        <strong>Tags:</strong>
-        <span class="post-meta-value post-meta-value--tags">{{ post.tags | join(", ") if post.tags else "-" }}</span>
+    <div class="data-grid post-meta-grid post-meta-grid--model">
+      <div class="post-meta-item">
+        <p class="post-meta-label">Model</p>
+        <p class="post-meta-content">{{ post.model or "-" }}</p>
+      </div>
+      <div class="post-meta-item">
+        <p class="post-meta-label">Model version</p>
+        <p class="post-meta-content">{{ post.model_version or "-" }}</p>
+      </div>
+    </div>
+    <div class="data-grid post-meta-grid post-meta-grid--tags">
+      <div class="post-meta-item post-meta-item--full">
+        <p class="post-meta-label">Tags</p>
+        <div class="post-meta-content post-meta-content--tags">
+          {% if post.tags %}
+            <ul class="tag-list" aria-label="Tags">
+              {% for tag in post.tags %}
+                <li class="tag-chip">{{ tag }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <span class="post-meta-content-empty">-</span>
+          {% endif %}
+        </div>
       </div>
     </div>
     {% if can_edit or can_delete %}
