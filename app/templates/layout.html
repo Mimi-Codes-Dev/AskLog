@@ -8,57 +8,74 @@
     <link rel="stylesheet" href="/static/css/style.css" />
   </head>
   <body>
-    <div class="container">
-      <header class="site-header">
-        <nav class="site-nav">
-          <div class="nav-left">
+    <header class="site-header">
+      <div class="site-nav-shell" data-nav-shell>
+        <nav class="site-nav" data-nav>
+          <div class="nav-mobile-head">
             <a class="brand" href="/">AskLog</a>
-            <div class="nav-links">
-              <a class="nav-link" href="/">Home</a>
-              <a class="nav-link" href="/about">About</a>
-              <a class="nav-link" href="/new">New Post</a>
-              {% if current_user %}
-                <a class="nav-link" href="/account/password">Change Password</a>
-              {% endif %}
-              {% if current_user and current_user.role == "admin" %}
-                <a class="nav-link" href="/admin">Admin</a>
-              {% endif %}
-            </div>
+            <button
+              class="nav-toggle"
+              type="button"
+              aria-label="Toggle navigation menu"
+              aria-controls="nav-menu"
+              aria-expanded="false"
+              data-nav-toggle
+            >
+              ☰
+            </button>
           </div>
-          <div class="nav-right">
-            <div class="nav-controls">
-              <button
-                id="theme-toggle"
-                class="theme-toggle"
-                type="button"
-                aria-label="Switch to dark theme"
-                aria-pressed="false"
-              >
-                🌙
-              </button>
+          <div class="nav-menu" id="nav-menu" data-nav-menu>
+            <div class="nav-left">
+              <div class="nav-links">
+                <a class="nav-link" href="/">Home</a>
+                <a class="nav-link" href="/about">About</a>
+                <a class="nav-link" href="/new">New Post</a>
+                {% if current_user %}
+                  <a class="nav-link" href="/account/password">Change Password</a>
+                {% endif %}
+                {% if current_user and current_user.role == "admin" %}
+                  <a class="nav-link" href="/admin">Admin</a>
+                {% endif %}
+              </div>
+            </div>
+            <div class="nav-right">
+              <div class="nav-controls">
+                <button
+                  id="theme-toggle"
+                  class="theme-toggle"
+                  type="button"
+                  aria-label="Switch to dark theme"
+                  aria-pressed="false"
+                >
+                  🌙
+                </button>
+                {% if current_user %}
+                  <form method="post" action="/logout">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                    <button class="btn btn--secondary" type="submit">Logout</button>
+                  </form>
+                {% else %}
+                  <a class="nav-link nav-link--login" href="/login">Login</a>
+                {% endif %}
+              </div>
               {% if current_user %}
-                <form method="post" action="/logout">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                  <button class="btn btn--secondary" type="submit">Logout</button>
-                </form>
-              {% else %}
-                <a class="nav-link nav-link--login" href="/login">Login</a>
+                <div class="nav-account">
+                  <span class="small nav-user">Signed in as <strong>{{ current_user.username }}</strong> ({{ current_user.role }})</span>
+                </div>
               {% endif %}
             </div>
-            {% if current_user %}
-              <div class="nav-account">
-                <span class="small nav-user">Signed in as <strong>{{ current_user.username }}</strong> ({{ current_user.role }})</span>
-              </div>
-            {% endif %}
           </div>
         </nav>
-      </header>
+      </div>
+    </header>
+    <div class="container">
       <main class="site-main">
         {% block content %}{% endblock %}
       </main>
     </div>
     <script src="/static/js/time_localize.js"></script>
     <script src="/static/js/theme_toggle.js"></script>
+    <script src="/static/js/nav_menu.js"></script>
     <script src="/static/js/password_toggle.js"></script>
     {% block page_scripts %}{% endblock %}
   </body>
