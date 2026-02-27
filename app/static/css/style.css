@@ -108,7 +108,7 @@ a:hover {
 .nav-mobile-head {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: var(--space-3);
 }
 
@@ -193,7 +193,7 @@ a:hover {
 
 .site-nav[data-nav-mode="collapsed"] .brand {
   margin-right: 0;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
 }
 
 .site-nav[data-nav-mode="collapsed"] .nav-account {
