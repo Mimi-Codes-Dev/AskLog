@@ -1,5 +1,34 @@
 # AskLog Handoff Log
 
+## 2026-02-27 - Production-only GA4 integration via env measurement ID
+- What changed:
+  - Added GA4 integration controlled by `ASKLOG_GOOGLE_TAG_ID` (measurement ID format `G-...`).
+  - Injects Google tag in base layout `<head>` only when `ASKLOG_RUNTIME_ENV=production` and ID is valid.
+  - Added local bootstrap script (`/static/js/google_tag.js`) to initialize `gtag` without inline JS.
+  - Updated CSP logic:
+    - default policy remains strict (`script-src 'self'` etc.)
+    - GA domains are allowlisted only when analytics is enabled.
+- Files touched:
+  - `app/main.py`
+  - `app/templates/layout.html`
+  - `app/static/js/google_tag.js`
+  - `tests/test_security_flows.py`
+  - `.env.example`
+  - `README.md`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Static review of template injection path through shared `render_template()` context.
+  - Added tests for production/non-production GA rendering and CSP allowlist behavior.
+- Open items:
+  - Consider adding user-consent gating (before `gtag('config', ...)`) if cookie/privacy requirements apply.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - In production env, set `ASKLOG_GOOGLE_TAG_ID=G-XXXXXXXXXX` and verify network requests to GA endpoints.
+- Risks/notes:
+  - Invalid `ASKLOG_GOOGLE_TAG_ID` values are ignored (analytics disabled).
+
 ## 2026-02-27 - CJK search path now bypasses FTS ranking
 - What changed:
   - Refined index search branching so CJK queries use fallback `ILIKE` filter only and no FTS rank expressions.

@@ -616,6 +616,44 @@ def test_hsts_trusts_forwarded_proto_for_vercel_request(client_ctx):
     assert "strict-transport-security" in {k.lower() for k in response.headers}
 
 
+def test_google_tag_not_included_outside_production(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "RUNTIME_ENV", "staging")
+    monkeypatch.setattr(app_main, "GOOGLE_TAG_ID", "G-TEST123456")
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "googletagmanager.com/gtag/js" not in response.text
+    csp = response.headers.get("content-security-policy", "")
+    assert "www.googletagmanager.com" not in csp
+
+
+def test_google_tag_included_for_production_with_valid_id(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "RUNTIME_ENV", "production")
+    monkeypatch.setattr(app_main, "GOOGLE_TAG_ID", "G-TEST123456")
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "https://www.googletagmanager.com/gtag/js?id=G-TEST123456" in response.text
+    assert "/static/js/google_tag.js" in response.text
+    csp = response.headers.get("content-security-policy", "")
+    assert "script-src 'self' https://www.googletagmanager.com" in csp
+    assert "connect-src 'self' https://www.google-analytics.com" in csp
+
+
+def test_google_tag_not_included_for_invalid_id(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "RUNTIME_ENV", "production")
+    monkeypatch.setattr(app_main, "GOOGLE_TAG_ID", "invalid-id")
+
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "googletagmanager.com/gtag/js" not in response.text
+    csp = response.headers.get("content-security-policy", "")
+    assert "www.googletagmanager.com" not in csp
+
+
 def test_search_sql_includes_block_rank_expression(client_ctx):
     client, fake_session, _, _ = client_ctx
     post = Post(title="search-rank-target", created_at=utcnow(), updated_at=utcnow())

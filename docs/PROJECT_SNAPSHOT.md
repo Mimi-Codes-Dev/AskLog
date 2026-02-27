@@ -29,6 +29,7 @@ Last updated: 2026-02-27
 - `app/rate_limit.py`: in-memory login rate limiter (`IP + username` key).
 - `app/templates/*.html`: SSR pages for index/post/login/admin flows.
 - `app/static/js/*.js`: theme toggle, localized time, post page interactions, prompt/response block editor.
+  - includes `google_tag.js` bootstrap for GA4 when production analytics is enabled.
 - `app/static/css/style.css`: design tokens and page/component styles (light/dark theme).
 - `scripts/seed_local_data.py`: creates deterministic local writer + sample post for smoke testing.
 
@@ -85,6 +86,7 @@ Last updated: 2026-02-27
   - Vercel requests can use `x-real-ip`/`x-forwarded-proto`
 - Response security headers:
   - CSP, HSTS (when HTTPS/secure), X-Frame-Options, X-Content-Type-Options, Referrer-Policy
+  - CSP remains strict by default; GA-specific domains are allowed only when `ASKLOG_RUNTIME_ENV=production` and `ASKLOG_GOOGLE_TAG_ID` is valid (`G-...`).
 
 ## 7) Search, Sort, and Rendering Behavior
 - Index search (`q`):

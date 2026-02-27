@@ -1,6 +1,10 @@
 <!doctype html>
 <html lang="en" {% if theme_preference %}data-theme="{{ theme_preference }}"{% endif %}>
   <head>
+    {% if google_tag_enabled and google_tag_id %}
+      <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_tag_id }}"></script>
+      <script src="/static/js/google_tag.js" data-google-tag-id="{{ google_tag_id }}"></script>
+    {% endif %}
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block title %}AskLog{% endblock %}</title>

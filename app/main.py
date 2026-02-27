@@ -138,6 +138,9 @@ COMMENT_COOLDOWN_SECONDS = 30
 COMMENT_SORT_OPTIONS = {"hot", "newest", "oldest"}
 POST_SORT_OPTIONS = {"latest", "hot", "comments"}
 POST_CONTENT_BLOCK_MAX = 10
+RUNTIME_ENV = (os.getenv("ASKLOG_RUNTIME_ENV", "local") or "local").strip().lower()
+GOOGLE_TAG_ID_PATTERN = re.compile(r"^G-[A-Z0-9]+$")
+GOOGLE_TAG_ID = (os.getenv("ASKLOG_GOOGLE_TAG_ID", "") or "").strip().upper()
 
 
 @app.on_event("startup")
@@ -151,10 +154,19 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
-        "form-action 'self'; frame-ancestors 'none'"
-    )
+    if is_google_tag_enabled():
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self'; script-src 'self' https://www.googletagmanager.com; "
+            "connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com "
+            "https://www.googletagmanager.com; img-src 'self' data: https://www.google-analytics.com "
+            "https://region1.google-analytics.com https://www.googletagmanager.com; form-action 'self'; "
+            "frame-ancestors 'none'"
+        )
+    else:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; "
+            "form-action 'self'; frame-ancestors 'none'"
+        )
 
     forwarded_proto = ""
     if is_vercel_request(request) or is_trusted_proxy_peer(request):
@@ -176,6 +188,16 @@ def parse_csv_items(raw: str) -> list[str]:
     if not raw.strip():
         return []
     return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+def normalized_google_tag_id() -> str:
+    if not GOOGLE_TAG_ID_PATTERN.match(GOOGLE_TAG_ID):
+        return ""
+    return GOOGLE_TAG_ID
+
+
+def is_google_tag_enabled() -> bool:
+    return RUNTIME_ENV == "production" and bool(normalized_google_tag_id())
 
 
 def contains_cjk(text: str) -> bool:
@@ -420,6 +442,8 @@ def render_template(
         "current_user": current_user,
         "csrf_token": csrf_token,
         "theme_preference": theme_preference,
+        "google_tag_id": normalized_google_tag_id(),
+        "google_tag_enabled": is_google_tag_enabled(),
         **context,
     }
     response = templates.TemplateResponse(template_name, merged, status_code=status_code)
