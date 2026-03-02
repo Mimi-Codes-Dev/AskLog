@@ -146,3 +146,26 @@
   - `.env.example`
   - `README.md`
   - `tests/test_security_flows.py`
+
+## D011 - Implement sitemap and robots natively in FastAPI
+- Date: 2026-03-02
+- Status: Accepted
+- Decision:
+  - Add first-party `GET /robots.txt` and `GET /sitemap.xml` routes in `app/main.py`.
+  - `robots.txt` allows crawling of public content and disallows `/admin`, `/login`, `/new`, and `/account`.
+  - `sitemap.xml` includes canonical absolute URLs for `/`, `/about`, and `/post/{post_id}` only.
+  - Production should set `ASKLOG_PUBLIC_BASE_URL` to the final primary public domain; request-origin fallback is primarily for local/preview use.
+  - Static sitemap entries (`/`, `/about`) omit `lastmod`; only post detail URLs emit `lastmod` from persisted post timestamps.
+- Why:
+  - The site has a small, well-defined public route surface and does not justify a third-party sitemap dependency.
+  - First-party routes keep behavior explicit and easy to test in the existing FastAPI app.
+- Tradeoffs:
+  - URL generation behavior remains app-specific rather than standardized through a library abstraction.
+  - Request-origin fallback can reflect preview hosts unless `ASKLOG_PUBLIC_BASE_URL` is configured in deployment.
+  - Static pages lose an explicit freshness signal, but this avoids noisy per-request timestamp churn.
+- Impacted areas:
+  - `app/main.py`
+  - `tests/test_security_flows.py`
+  - `.env.example`
+  - `README.md`
+  - `docs/PROJECT_SNAPSHOT.md`

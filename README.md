@@ -68,6 +68,7 @@ This repo supports Vercel deployment using:
 - `DATABASE_URL_UNPOOLED` (or `POSTGRES_URL_NON_POOLING`) = Neon direct connection string (preferred)
 - `DATABASE_URL` = Neon connection string fallback
 - `ASKLOG_RUNTIME_ENV` = `staging` (preview) or `production` (prod)
+- `ASKLOG_PUBLIC_BASE_URL` = canonical public origin used for `robots.txt` and `sitemap.xml`; in production set this to your final primary public domain, not a preview URL (for example `https://asklog.example.com`)
 - `ASKLOG_PRODUCTION_DB_HOSTS` = production DB host allowlist used by startup guard
 - `ASKLOG_SESSION_SECRET` = long random secret (>=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` = `asklog_session`
@@ -109,6 +110,7 @@ Set these explicitly in your local `.env` and in deployment secrets.
 - `DATABASE_URL_UNPOOLED` / `POSTGRES_URL_NON_POOLING` (preferred direct/unpooled URL on Vercel/Neon)
 - `DATABASE_URL` (fallback app connection string)
 - `ASKLOG_RUNTIME_ENV` (default `local`; use `staging` for preview, `production` for prod)
+- `ASKLOG_PUBLIC_BASE_URL` (optional locally; set this in production to the final primary public domain used for `robots.txt` / `sitemap.xml`)
 - `ASKLOG_PRODUCTION_DB_HOSTS` (comma-separated protected DB hosts; non-production runtime refuses matching hosts)
 - `ASKLOG_SESSION_SECRET` (required, >=32 chars)
 - `ASKLOG_SESSION_COOKIE_NAME` (default `asklog_session`)
@@ -145,6 +147,8 @@ Startup fails if required security env vars are missing.
 ## MVP routes
 - `GET /` all posts (newest first)
 - `GET /about` onboarding and platform overview page
+- `GET /robots.txt` crawler directives for public/private route discovery
+- `GET /sitemap.xml` sitemap of public canonical pages (`/`, `/about`, `/post/{id}`)
 - `GET /new` create form (requires login)
 - `POST /new` create post (requires login + valid CSRF token, records author)
 - `GET /post/{id}` post detail
