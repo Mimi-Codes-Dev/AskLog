@@ -141,6 +141,7 @@ POST_CONTENT_BLOCK_MAX = 10
 RUNTIME_ENV = (os.getenv("ASKLOG_RUNTIME_ENV", "local") or "local").strip().lower()
 GOOGLE_TAG_ID_PATTERN = re.compile(r"^G-[A-Z0-9]+$")
 GOOGLE_TAG_ID = (os.getenv("ASKLOG_GOOGLE_TAG_ID", "") or "").strip().upper()
+PUBLIC_BASE_URL = (os.getenv("ASKLOG_PUBLIC_BASE_URL", "") or "").strip()
 
 
 @app.on_event("startup")
@@ -194,6 +195,14 @@ def normalized_google_tag_id() -> str:
     if not GOOGLE_TAG_ID_PATTERN.match(GOOGLE_TAG_ID):
         return ""
     return GOOGLE_TAG_ID
+
+
+def normalized_public_base_url(request: Request) -> str:
+    if PUBLIC_BASE_URL:
+        candidate = PUBLIC_BASE_URL.rstrip("/")
+        if candidate.startswith(("http://", "https://")):
+            return candidate
+    return str(request.base_url).rstrip("/")
 
 
 def is_google_tag_enabled() -> bool:
@@ -1126,6 +1135,62 @@ def index(
 @app.get("/about")
 def about(request: Request, session: Session = Depends(get_session)):
     return render_template(request, session, "about.html", {})
+
+
+@app.get("/robots.txt")
+def robots_txt(request: Request):
+    base_url = normalized_public_base_url(request)
+    lines = [
+        "User-agent: *",
+        "Allow: /",
+        "Disallow: /admin",
+        "Disallow: /login",
+        "Disallow: /new",
+        "Disallow: /account",
+        f"Sitemap: {base_url}/sitemap.xml",
+    ]
+    return Response("\n".join(lines) + "\n", media_type="text/plain")
+
+
+def format_sitemap_lastmod(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    else:
+        value = value.astimezone(timezone.utc)
+    return value.isoformat().replace("+00:00", "Z")
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml(request: Request, session: Session = Depends(get_session)):
+    base_url = normalized_public_base_url(request)
+    posts = session.exec(select(Post)).all()
+    posts = sorted(posts, key=lambda post: (post.updated_at, post.created_at, str(post.id)), reverse=True)
+
+    url_entries = [
+        {"loc": f"{base_url}/", "lastmod": None},
+        {"loc": f"{base_url}/about", "lastmod": None},
+    ]
+    url_entries.extend(
+        {"loc": f"{base_url}/post/{post.id}", "lastmod": post.updated_at or post.created_at}
+        for post in posts
+    )
+
+    xml_lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    for entry in url_entries:
+        xml_lines.extend(
+            [
+                "  <url>",
+                f"    <loc>{escape(entry['loc'])}</loc>",
+            ]
+        )
+        if entry["lastmod"] is not None:
+            xml_lines.append(f"    <lastmod>{format_sitemap_lastmod(entry['lastmod'])}</lastmod>")
+        xml_lines.append("  </url>")
+    xml_lines.append("</urlset>")
+    return Response("\n".join(xml_lines) + "\n", media_type="application/xml")
 
 
 @app.get("/new")

@@ -1,5 +1,31 @@
 # AskLog Handoff Log
 
+## 2026-03-02 - Native robots.txt and sitemap.xml support
+- What changed:
+  - Added native `GET /robots.txt` and `GET /sitemap.xml` routes in FastAPI.
+  - `robots.txt` now disallows crawler access to `/admin`, `/login`, `/new`, and `/account` while advertising the sitemap URL.
+  - `sitemap.xml` now emits canonical absolute URLs for `/`, `/about`, and each public post detail page.
+  - Added optional `ASKLOG_PUBLIC_BASE_URL` env var for canonical host control in sitemap and robots output.
+  - Refined sitemap output so `/` and `/about` omit `lastmod`; only post detail URLs emit persisted timestamps.
+  - Locked production guidance so `ASKLOG_PUBLIC_BASE_URL` should point at the final primary public domain rather than preview hosts.
+- Files touched:
+  - `app/main.py`
+  - `tests/test_security_flows.py`
+  - `.env.example`
+  - `README.md`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Added route tests covering default host fallback, configured canonical host, XML parseability, exclusion of admin/auth/new/account URLs from sitemap output, and omission of static-page `lastmod`.
+- Open items:
+  - Consider adding canonical/meta tags later if broader SEO work is needed.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Verify production `ASKLOG_PUBLIC_BASE_URL` matches the final custom domain before launch.
+- Risks/notes:
+  - If `ASKLOG_PUBLIC_BASE_URL` is not set in preview/production, sitemap and robots will use the request origin for that environment.
+
 ## 2026-02-27 - Production-only GA4 integration via env measurement ID
 - What changed:
   - Added GA4 integration controlled by `ASKLOG_GOOGLE_TAG_ID` (measurement ID format `G-...`).

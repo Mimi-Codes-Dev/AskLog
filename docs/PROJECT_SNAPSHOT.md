@@ -1,6 +1,6 @@
 # AskLog Project Snapshot
 
-Last updated: 2026-02-27
+Last updated: 2026-03-02
 
 ## 1) Product Goal
 - AskLog is a FastAPI web app for storing and browsing human-written AI prompt/response posts.
@@ -37,6 +37,8 @@ Last updated: 2026-02-27
 - Public routes:
   - `GET /`
   - `GET /about`
+  - `GET /robots.txt`
+  - `GET /sitemap.xml`
   - `GET /post/{post_id}`
   - `GET /login`
 - Authenticated writer/admin routes:
@@ -100,6 +102,11 @@ Last updated: 2026-02-27
   - markdown sanitized by bleach allowlist.
   - KaTeX math rendering in `.rendered-markdown`.
   - code block language badge + copy button via client JS.
+- Search discovery:
+  - `robots.txt` allows public content crawling while disallowing account/admin/new-post areas.
+  - `sitemap.xml` emits canonical absolute URLs for `/`, `/about`, and each public post detail page.
+  - Production should set `ASKLOG_PUBLIC_BASE_URL` to the final primary public domain; fallback to request origin is mainly for local/preview use.
+  - Static sitemap entries (`/`, `/about`) intentionally omit `lastmod`; post detail entries emit `lastmod` from persisted post timestamps.
 - Comments:
   - top-level sort supports `hot|newest|oldest`.
   - only one reply level is allowed.

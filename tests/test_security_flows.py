@@ -1,5 +1,6 @@
 import re
 import ipaddress
+import xml.etree.ElementTree as ET
 from datetime import timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -245,6 +246,74 @@ def test_login_page_includes_password_toggle_controls(client_ctx):
     assert page.status_code == 200
     assert "data-password-toggle" in page.text
     assert "/static/js/password_toggle.js" in page.text
+
+
+def test_robots_txt_lists_public_crawl_rules(client_ctx):
+    client, _, _, _ = client_ctx
+    response = client.get("/robots.txt")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "User-agent: *" in response.text
+    assert "Allow: /" in response.text
+    assert "Disallow: /admin" in response.text
+    assert "Disallow: /login" in response.text
+    assert "Disallow: /new" in response.text
+    assert "Disallow: /account" in response.text
+    assert "Sitemap: http://testserver/sitemap.xml" in response.text
+
+
+def test_robots_txt_uses_configured_public_base_url(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    monkeypatch.setattr(app_main, "PUBLIC_BASE_URL", "https://asklog.example.com/")
+    response = client.get("/robots.txt")
+    assert response.status_code == 200
+    assert "Sitemap: https://asklog.example.com/sitemap.xml" in response.text
+
+
+def test_sitemap_xml_lists_public_pages_and_posts(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post_one = Post(title="One", created_at=utcnow(), updated_at=utcnow())
+    post_two = Post(title="Two", created_at=utcnow(), updated_at=utcnow())
+    fake_session.add(post_one)
+    fake_session.add(post_two)
+
+    response = client.get("/sitemap.xml")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/xml")
+    root = ET.fromstring(response.text)
+    ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = [node.text for node in root.findall("sm:url/sm:loc", ns)]
+    url_entries = root.findall("sm:url", ns)
+    assert "http://testserver/" in locs
+    assert "http://testserver/about" in locs
+    assert f"http://testserver/post/{post_one.id}" in locs
+    assert f"http://testserver/post/{post_two.id}" in locs
+    assert all("/admin" not in loc for loc in locs)
+    assert all("/login" not in loc for loc in locs)
+    assert all("/new" not in loc for loc in locs)
+    assert all("/account" not in loc for loc in locs)
+    entry_by_loc = {
+        entry.find("sm:loc", ns).text: entry
+        for entry in url_entries
+        if entry.find("sm:loc", ns) is not None
+    }
+    assert entry_by_loc["http://testserver/"].find("sm:lastmod", ns) is None
+    assert entry_by_loc["http://testserver/about"].find("sm:lastmod", ns) is None
+    lastmods = [node.text for node in root.findall("sm:url/sm:lastmod", ns)]
+    assert len(lastmods) == len(locs) - 2
+    assert all(lastmod for lastmod in lastmods)
+
+
+def test_sitemap_xml_uses_configured_public_base_url(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    fake_session.add(Post(title="Configured Host Post", created_at=utcnow(), updated_at=utcnow()))
+    monkeypatch.setattr(app_main, "PUBLIC_BASE_URL", "https://asklog.example.com/")
+
+    response = client.get("/sitemap.xml")
+    root = ET.fromstring(response.text)
+    ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locs = [node.text for node in root.findall("sm:url/sm:loc", ns)]
+    assert all(loc.startswith("https://asklog.example.com/") for loc in locs)
 
 
 def test_new_requires_login(client_ctx):
