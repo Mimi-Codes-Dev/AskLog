@@ -169,3 +169,33 @@
   - `.env.example`
   - `README.md`
   - `docs/PROJECT_SNAPSHOT.md`
+
+## D012 - Split immutable login username from mutable display name
+- Date: 2026-03-05
+- Status: Accepted
+- Decision:
+  - Keep `users.username` as the immutable login identifier.
+  - Add nullable `users.display_name` as mutable presentation data.
+  - Constrain both `username` and `display_name` to 64 characters for new validated writes.
+  - Add `GET/POST /account` for self-service display-name updates.
+  - Content surfaces resolve author labels in this order: linked `display_name`, linked `username`, stored snapshot `author_username`, then `unknown`.
+  - Keep `author_username` snapshot columns for compatibility and fallback.
+- Why:
+  - Allow users to change the visible name without destabilizing login, permissions, audit trails, or foreign-key relationships.
+  - Preserve readable author labels even if linked user records later become unavailable.
+- Tradeoffs:
+  - Rendering now depends on both live user rows and stored fallback snapshots.
+  - Admin user management gains another account attribute to display and optionally seed at creation time.
+  - `display_name = NULL` must be preserved as a stable state, so fallback behavior lives in render logic rather than startup data mutation.
+- Impacted areas:
+  - `app/models.py`
+  - `app/db.py`
+  - `app/main.py`
+  - `app/templates/account.html`
+  - `app/templates/layout.html`
+  - `app/templates/index.html`
+  - `app/templates/post.html`
+  - `app/templates/admin_users.html`
+  - `tests/test_db_init.py`
+  - `tests/test_security_flows.py`
+  - `docs/PROJECT_SNAPSHOT.md`

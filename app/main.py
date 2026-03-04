@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 from app.db import get_session, init_db
 from app.models import (
     ALLOWED_ROLES,
+    DISPLAY_NAME_MAX_LENGTH,
     ROLE_OPTIONS,
     AuditLog,
     CommentCooldown,
@@ -27,6 +28,7 @@ from app.models import (
     PostPromptResponseBlock,
     PostComment,
     PostVote,
+    USERNAME_MAX_LENGTH,
     User,
     utcnow,
 )
@@ -357,6 +359,46 @@ def get_optional_user(request: Request, session: Session) -> User | None:
     return user
 
 
+def get_user_display_name(user: User | None) -> str | None:
+    if user is None:
+        return None
+    display_name = (user.display_name or "").strip()
+    if display_name:
+        return display_name
+    username = (user.username or "").strip()
+    if username:
+        return username
+    return None
+
+
+def resolve_effective_display_name(*, linked_user: User | None, snapshot_name: str | None) -> str:
+    linked_name = get_user_display_name(linked_user)
+    if linked_name:
+        return linked_name
+    snapshot = (snapshot_name or "").strip()
+    if snapshot:
+        return snapshot
+    return "unknown"
+
+
+def normalize_display_name_form(raw_value: str | None) -> tuple[str | None, str | None]:
+    clean_value = (raw_value or "").strip()
+    if not clean_value:
+        return None, None
+    if len(clean_value) > DISPLAY_NAME_MAX_LENGTH:
+        return None, f"display name must be {DISPLAY_NAME_MAX_LENGTH} characters or fewer"
+    return clean_value, None
+
+
+def normalize_username_form(raw_value: str | None) -> tuple[str | None, str | None]:
+    clean_value = (raw_value or "").strip()
+    if not clean_value:
+        return None, "username is required"
+    if len(clean_value) > USERNAME_MAX_LENGTH:
+        return None, f"username must be {USERNAME_MAX_LENGTH} characters or fewer"
+    return clean_value, None
+
+
 def set_login_cookie(response: RedirectResponse, user_id: UUID) -> None:
     token = create_session_token(user_id)
     response.set_cookie(
@@ -449,6 +491,7 @@ def render_template(
     merged = {
         "request": request,
         "current_user": current_user,
+        "current_user_display_name": get_user_display_name(current_user),
         "csrf_token": csrf_token,
         "theme_preference": theme_preference,
         "google_tag_id": normalized_google_tag_id(),
@@ -530,6 +573,19 @@ def get_post_comments(session: Session, post_id: UUID) -> list[PostComment]:
     ).all()
     # Keep an in-process guard so test doubles that do not evaluate WHERE still behave correctly.
     return [comment for comment in comments if comment.post_id == post_id]
+
+
+def get_users_by_ids(session: Session, user_ids: set[UUID]) -> dict[UUID, User]:
+    if not user_ids:
+        return {}
+    users = session.exec(select(User).where(User.id.in_(user_ids))).all()
+    users_by_id = {user.id: user for user in users if user.id in user_ids}
+    missing_ids = [user_id for user_id in user_ids if user_id not in users_by_id]
+    for user_id in missing_ids:
+        user = session.get(User, user_id)
+        if user is not None:
+            users_by_id[user.id] = user
+    return users_by_id
 
 
 def get_post_prompt_response_blocks(session: Session, post_id: UUID) -> list[PostPromptResponseBlock]:
@@ -653,6 +709,13 @@ def render_post_detail_page(
     if not blocks:
         raise HTTPException(status_code=500, detail="Post content blocks are missing")
     clean_comment_sort = normalize_comment_sort(comment_sort)
+    linked_user_ids = {post.author_user_id} if post.author_user_id else set()
+    linked_user_ids.update(comment.author_user_id for comment in comments if comment.author_user_id is not None)
+    users_by_id = get_users_by_ids(session, linked_user_ids)
+    post_author_display_name = resolve_effective_display_name(
+        linked_user=users_by_id.get(post.author_user_id) if post.author_user_id else None,
+        snapshot_name=post.author_username,
+    )
 
     comment_ids = {comment.id for comment in comments}
     comment_votes = get_comment_votes(session, comment_ids)
@@ -705,6 +768,10 @@ def render_post_detail_page(
             replies.append(
                 {
                     "comment": child,
+                    "author_display_name": resolve_effective_display_name(
+                        linked_user=users_by_id.get(child.author_user_id) if child.author_user_id else None,
+                        snapshot_name=child.author_username,
+                    ),
                     "content_html": child_html,
                     "can_delete": (not child.is_deleted) and can_delete_comment(current_user, child),
                     "vote_up_count": child_vote["up"],
@@ -718,6 +785,10 @@ def render_post_detail_page(
         comments_view.append(
             {
                 "comment": comment,
+                "author_display_name": resolve_effective_display_name(
+                    linked_user=users_by_id.get(comment.author_user_id) if comment.author_user_id else None,
+                    snapshot_name=comment.author_username,
+                ),
                 "content_html": content_html,
                 "can_delete": (not comment.is_deleted) and can_delete_comment(current_user, comment),
                 "vote_up_count": vote_counts["up"],
@@ -747,6 +818,7 @@ def render_post_detail_page(
         "post.html",
         {
             "post": post,
+            "post_author_display_name": post_author_display_name,
             "created_at_display": created_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
             "updated_at_display": updated_at_utc.strftime("%Y-%m-%d %H:%M UTC"),
             "show_updated_at": show_updated_at,
@@ -793,14 +865,47 @@ def render_admin_users_page(
     user_error: str | None = None,
 ):
     users = session.exec(select(User).order_by(User.created_at.desc())).all()
+    users_view = [
+        {
+            "user": user,
+            "display_name": get_user_display_name(user) or "unknown",
+        }
+        for user in users
+    ]
     return render_template(
         request,
         session,
         "admin_users.html",
         {
-            "users": users,
+            "users": users_view,
             "role_options": ROLE_OPTIONS,
             "user_error": user_error,
+        },
+        status_code=status_code,
+    )
+
+
+def render_account_page(
+    request: Request,
+    session: Session,
+    current_user: User,
+    *,
+    status_code: int = 200,
+    profile_error: str | None = None,
+    profile_success: str | None = None,
+    form_display_name: str | None = None,
+):
+    if form_display_name is None:
+        form_display_name = current_user.display_name or ""
+    return render_template(
+        request,
+        session,
+        "account.html",
+        {
+            "profile_error": profile_error,
+            "profile_success": profile_success,
+            "form_display_name": form_display_name,
+            "display_name_max_length": DISPLAY_NAME_MAX_LENGTH,
         },
         status_code=status_code,
     )
@@ -1070,6 +1175,8 @@ def index(
 
     posts = session.exec(posts_query).all()
     post_ids = {post.id for post in posts}
+    author_ids = {post.author_user_id for post in posts if post.author_user_id is not None}
+    users_by_id = get_users_by_ids(session, author_ids)
     all_post_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
     post_vote_summary: dict[UUID, dict[str, int]] = {
         post_id: {"up": 0, "down": 0} for post_id in post_ids
@@ -1085,6 +1192,10 @@ def index(
     post_cards = [
         {
             "post": post,
+            "author_display_name": resolve_effective_display_name(
+                linked_user=users_by_id.get(post.author_user_id) if post.author_user_id else None,
+                snapshot_name=post.author_username,
+            ),
             "vote_up_count": post_vote_summary[post.id]["up"],
             "vote_down_count": post_vote_summary[post.id]["down"],
             "vote_score": post_vote_summary[post.id]["up"] - post_vote_summary[post.id]["down"],
@@ -1203,7 +1314,7 @@ def new_post_form(request: Request, session: Session = Depends(get_session)):
         session,
         "new.html",
         {
-            "creator_username": current_user.username,
+            "creator_display_name": get_user_display_name(current_user),
             "form_title": "",
             "form_model": "",
             "form_model_version": "",
@@ -1243,7 +1354,7 @@ def create_post(
             "new.html",
             {
                 "error": block_error or "title is required",
-                "creator_username": current_user.username,
+                "creator_display_name": get_user_display_name(current_user),
                 "form_title": clean_title,
                 "form_model": clean_model or "",
                 "form_model_version": clean_model_version or "",
@@ -1257,7 +1368,7 @@ def create_post(
     now = utcnow()
     new_post = Post(
         author_user_id=current_user.id,
-        author_username=current_user.username,
+        author_username=get_user_display_name(current_user),
         title=clean_title,
         model=clean_model,
         model_version=clean_model_version,
@@ -1396,7 +1507,7 @@ def create_post_comment(
         post_id=post.id,
         parent_comment_id=parent_comment.id if parent_comment else None,
         author_user_id=current_user.id,
-        author_username=current_user.username,
+        author_username=get_user_display_name(current_user),
         content=clean_content,
         is_deleted=False,
         created_at=now,
@@ -1760,6 +1871,7 @@ def edit_post_form(post_id: UUID, request: Request, session: Session = Depends(g
         "post_edit.html",
         {
             "post": post,
+            "editor_display_name": get_user_display_name(current_user),
             "form_title": post.title,
             "form_blocks": form_blocks,
             "form_model": post.model or "",
@@ -1808,6 +1920,7 @@ def edit_post(
             {
                 "post": post,
                 "error": block_error or "title is required",
+                "editor_display_name": get_user_display_name(current_user),
                 "form_title": clean_title,
                 "form_blocks": build_form_blocks_for_render(prompt, response),
                 "form_model": clean_model or "",
@@ -1850,6 +1963,7 @@ def edit_post(
             {
                 "post": post,
                 "error": "no changes detected",
+                "editor_display_name": get_user_display_name(current_user),
                 "form_title": clean_title,
                 "form_blocks": blocks,
                 "form_model": clean_model or "",
@@ -1905,6 +2019,10 @@ def delete_post_confirm(post_id: UUID, request: Request, session: Session = Depe
         "post_delete_confirm.html",
         {
             "post": post,
+            "post_author_display_name": resolve_effective_display_name(
+                linked_user=session.get(User, post.author_user_id) if post.author_user_id else None,
+                snapshot_name=post.author_username,
+            ),
         },
     )
 
@@ -2040,6 +2158,73 @@ def account_password_form(request: Request, session: Session = Depends(get_sessi
     return render_account_password_page(request, session, current_user)
 
 
+@app.get("/account")
+def account_form(
+    request: Request,
+    updated: int = 0,
+    session: Session = Depends(get_session),
+):
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    return render_account_page(
+        request,
+        session,
+        current_user,
+        profile_success="display name updated" if updated else None,
+    )
+
+
+@app.post("/account")
+def account_update(
+    request: Request,
+    display_name: Annotated[str | None, Form()] = None,
+    csrf_token: Annotated[str | None, Form()] = None,
+    session: Session = Depends(get_session),
+):
+    require_csrf_or_403(request, csrf_token)
+    current_user = get_optional_user(request, session)
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+
+    clean_display_name, display_name_error = normalize_display_name_form(display_name)
+    if display_name_error:
+        return render_account_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            profile_error=display_name_error,
+            form_display_name=(display_name or "").strip(),
+        )
+
+    if current_user.display_name == clean_display_name:
+        return render_account_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            profile_error="no changes detected",
+            form_display_name=(display_name or "").strip(),
+        )
+
+    current_user.display_name = clean_display_name
+    current_user.updated_at = utcnow()
+    session.add(current_user)
+    add_audit_log(
+        session,
+        request,
+        action="account_display_name_update",
+        result="success",
+        actor_user=current_user,
+        target_type="user",
+        target_id=str(current_user.id),
+        details={"new_display_name": clean_display_name or ""},
+    )
+    session.commit()
+    return RedirectResponse(url="/account?updated=1", status_code=status.HTTP_303_SEE_OTHER)
+
+
 @app.post("/account/password")
 def account_password_update(
     request: Request,
@@ -2153,6 +2338,7 @@ def admin_create_user(
     username: Annotated[str, Form(...)],
     password: Annotated[str, Form(...)],
     role: Annotated[str, Form(...)],
+    display_name: Annotated[str | None, Form()] = None,
     csrf_token: Annotated[str | None, Form()] = None,
     session: Session = Depends(get_session),
 ):
@@ -2161,14 +2347,31 @@ def admin_create_user(
     if isinstance(current_user, RedirectResponse):
         return current_user
 
-    clean_username = username.strip()
-    if not clean_username or not password:
+    clean_username, username_error = normalize_username_form(username)
+    if username_error:
         return render_admin_users_page(
             request,
             session,
             current_user,
             status_code=400,
-            user_error="username and password are required",
+            user_error=username_error,
+        )
+    clean_display_name, display_name_error = normalize_display_name_form(display_name)
+    if not password:
+        return render_admin_users_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            user_error="password is required",
+        )
+    if display_name_error:
+        return render_admin_users_page(
+            request,
+            session,
+            current_user,
+            status_code=400,
+            user_error=display_name_error,
         )
 
     try:
@@ -2196,6 +2399,7 @@ def admin_create_user(
 
     user = User(
         username=clean_username,
+        display_name=clean_display_name,
         password_hash=hash_password(password),
         role=clean_role,
         is_active=True,
@@ -2210,7 +2414,7 @@ def admin_create_user(
         actor_user=current_user,
         target_type="user",
         target_id=str(user.id),
-        details={"new_role": clean_role, "username": clean_username},
+        details={"new_role": clean_role, "username": clean_username, "display_name": clean_display_name or ""},
     )
     session.add(user)
     session.commit()

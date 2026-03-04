@@ -3,7 +3,7 @@
 {% block content %}
   <section class="page-head">
     <h1 class="page-title">Edit Post</h1>
-    <p class="meta">Editing as <strong>{{ current_user.username }}</strong>.</p>
+    <p class="meta">Editing as <strong>{{ editor_display_name or current_user_display_name or current_user.username }}</strong>.</p>
   </section>
   {% if error %}
     <p class="error">{{ error }}</p>

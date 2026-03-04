@@ -151,6 +151,8 @@ Startup fails if required security env vars are missing.
 - `GET /sitemap.xml` sitemap of public canonical pages (`/`, `/about`, `/post/{id}`)
 - `GET /new` create form (requires login)
 - `POST /new` create post (requires login + valid CSRF token, records author)
+- `GET /account` account settings (requires login)
+- `POST /account` update display name (requires login + valid CSRF token)
 - `GET /post/{id}` post detail
 - `POST /post/{id}/comments` create comment (requires login + valid CSRF token)
 - `POST /post/{id}/comments/{comment_id}/delete` delete comment (requires login + valid CSRF token + owner/admin)
@@ -173,7 +175,8 @@ Startup fails if required security env vars are missing.
 - Startup migrations are non-destructive for post content columns; any legacy column cleanup should be run as a one-time manual migration step.
 - Public registration is disabled.
 - Accounts are created by admin only in `/admin/users`.
-- Writing posts requires login. New posts store author user id + username snapshot.
+- `username` is the immutable login identifier (max 64 chars); `display_name` is the mutable UI-facing name (max 64 chars, nullable, no startup auto-fill).
+- Writing posts requires login. New posts/comments store author user id plus a display-name snapshot fallback.
 - Writers can delete only their own posts.
 - Writers can edit only their own posts.
 - Logged-in users can comment and vote (upvote/downvote) on posts.

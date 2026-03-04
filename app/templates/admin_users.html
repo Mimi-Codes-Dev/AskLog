@@ -19,7 +19,12 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="field">
         <label for="new-username">Username</label>
-        <input id="new-username" name="username" required />
+        <input id="new-username" name="username" maxlength="64" required />
+      </div>
+      <div class="field">
+        <label for="new-display-name">Display Name</label>
+        <input id="new-display-name" name="display_name" maxlength="64" />
+        <p class="meta">Optional. Falls back to username when left blank.</p>
       </div>
       <div class="field">
         <label for="new-password">Password</label>
@@ -51,14 +56,15 @@
 
   {% if users %}
     <section class="stack admin-user-list">
-      {% for u in users %}
+      {% for item in users %}
+        {% set u = item.user %}
         <article class="card stack admin-user-card">
           <div class="card-head">
-            <strong>{{ u.username }}</strong>
+            <strong>{{ item.display_name }}</strong>
             <span class="status-pill {{ 'status-pill--active' if u.is_active else 'status-pill--disabled' }}">{{ "active" if u.is_active else "disabled" }}</span>
           </div>
           <p class="meta">
-            role={{ u.role }} | created=<time data-localize="datetime" datetime="{{ u.created_at.isoformat() }}">{{ u.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
+            username={{ u.username }} | role={{ u.role }} | created=<time data-localize="datetime" datetime="{{ u.created_at.isoformat() }}">{{ u.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
           </p>
 
           <form class="form" method="post" action="/admin/users/{{ u.id }}/role">

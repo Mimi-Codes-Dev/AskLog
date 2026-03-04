@@ -1,5 +1,43 @@
 # AskLog Handoff Log
 
+## 2026-03-05 - Mutable display names with immutable login usernames
+- What changed:
+  - Added nullable `users.display_name` without startup backfill; `NULL` is preserved and UI falls back to `username` at render time.
+  - Added self-service account settings flow at `GET/POST /account` for updating display names.
+  - Kept `username` as the immutable login identifier and retained `author_username` snapshot columns for fallback compatibility.
+  - Updated post/comment/index rendering to prefer the linked user's latest display name, then fall back to username or stored snapshot.
+  - Updated admin user creation to accept an optional initial display name and refreshed account/admin templates accordingly.
+- Files touched:
+  - `app/models.py`
+  - `app/db.py`
+  - `app/main.py`
+  - `app/templates/account.html`
+  - `app/templates/account_password.html`
+  - `app/templates/admin_users.html`
+  - `app/templates/index.html`
+  - `app/templates/layout.html`
+  - `app/templates/new.html`
+  - `app/templates/post.html`
+  - `app/templates/post_delete_confirm.html`
+  - `app/templates/post_edit.html`
+  - `tests/test_db_init.py`
+  - `tests/test_security_flows.py`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/DECISIONS.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Static review of startup migration, route protections, display-name fallback order, and template wiring.
+  - Added tests covering account settings, optional admin-seeded display names, login stability via immutable username, migration SQL, and live/snapshot author rendering behavior.
+  - Follow-up hardening: constrained validated `username`/`display_name` writes to 64 chars and removed startup display-name backfill so clearing to `NULL` survives restarts.
+- Open items:
+  - Admin editing of existing users' display names is still deferred.
+  - The account page treats blank display name as "clear and fall back to username" by design.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Smoke test `/account`, `/admin/users`, `/`, and `/post/{id}` with users that do and do not have custom display names.
+- Risks/notes:
+  - Author labels now depend on linked-user lookups during render when `author_user_id` is present; snapshot fallback remains in place if a user row cannot be resolved.
+
 ## 2026-03-02 - Native robots.txt and sitemap.xml support
 - What changed:
   - Added native `GET /robots.txt` and `GET /sitemap.xml` routes in FastAPI.

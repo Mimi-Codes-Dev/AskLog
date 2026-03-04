@@ -45,3 +45,27 @@ def test_assert_non_production_database_target_is_safe_skips_check_in_production
     db.assert_non_production_database_target_is_safe(
         "postgresql+psycopg://asklog:secret@prod-db.neon.tech:5432/asklog"
     )
+
+
+def test_apply_non_destructive_migrations_adds_display_name_without_backfill(monkeypatch):
+    statements = []
+
+    class FakeConn:
+        def execute(self, statement):
+            statements.append(str(statement))
+
+    class FakeBegin:
+        def __enter__(self):
+            return FakeConn()
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    monkeypatch.setattr(db.engine, "begin", lambda: FakeBegin())
+
+    db.apply_non_destructive_migrations()
+
+    combined = "\n".join(statements)
+    assert "ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(64)" in combined
+    assert "SET display_name = username" not in combined
+    assert "WHERE display_name IS NULL" not in combined
