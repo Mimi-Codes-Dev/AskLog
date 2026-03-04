@@ -5,7 +5,14 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, SQLModel, create_engine, select
 
-from app.models import ALLOWED_ROLES, PostPromptResponseBlock, User, utcnow
+from app.models import (
+    ALLOWED_ROLES,
+    DISPLAY_NAME_MAX_LENGTH,
+    PostPromptResponseBlock,
+    USERNAME_MAX_LENGTH,
+    User,
+    utcnow,
+)
 from app.security import hash_password, validate_password_strength
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://asklog:asklog@localhost:5432/asklog"
@@ -82,10 +89,20 @@ def init_db() -> None:
     bootstrap_admin()
 
 
+def validate_username_or_raise(username: str) -> str:
+    clean_username = username.strip()
+    if not clean_username:
+        raise RuntimeError("username is required")
+    if len(clean_username) > USERNAME_MAX_LENGTH:
+        raise RuntimeError(f"username must be {USERNAME_MAX_LENGTH} characters or fewer")
+    return clean_username
+
+
 def apply_non_destructive_migrations() -> None:
     with engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS verifications"))
         conn.execute(text("ALTER TABLE posts DROP COLUMN IF EXISTS status"))
+        conn.execute(text(f"ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR({DISPLAY_NAME_MAX_LENGTH})"))
         conn.execute(
             text(
                 """
@@ -533,10 +550,8 @@ def apply_destructive_post_content_cleanup() -> None:
 
 
 def bootstrap_admin() -> None:
-    username = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_USERNAME", "").strip()
+    username = validate_username_or_raise(os.getenv("ASKLOG_BOOTSTRAP_ADMIN_USERNAME", ""))
     password = os.getenv("ASKLOG_BOOTSTRAP_ADMIN_PASSWORD", "")
-    if not username:
-        raise RuntimeError("ASKLOG_BOOTSTRAP_ADMIN_USERNAME is required")
     if not password:
         raise RuntimeError("ASKLOG_BOOTSTRAP_ADMIN_PASSWORD is required")
     validate_password_strength(password)
@@ -552,6 +567,7 @@ def bootstrap_admin() -> None:
 
         user = User(
             username=username,
+            display_name=None,
             password_hash=hash_password(password),
             role=role,
             is_active=True,

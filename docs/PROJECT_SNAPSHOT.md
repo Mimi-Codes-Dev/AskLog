@@ -1,6 +1,6 @@
 # AskLog Project Snapshot
 
-Last updated: 2026-03-02
+Last updated: 2026-03-05
 
 ## 1) Product Goal
 - AskLog is a FastAPI web app for storing and browsing human-written AI prompt/response posts.
@@ -43,6 +43,7 @@ Last updated: 2026-03-02
   - `GET /login`
 - Authenticated writer/admin routes:
   - `GET/POST /new`
+  - `GET/POST /account`
   - `GET/POST /account/password`
   - `GET/POST /post/{post_id}/edit`
   - `GET/POST /post/{post_id}/delete`
@@ -62,7 +63,7 @@ Last updated: 2026-03-02
   - `POST /admin/users/{user_id}/enable`
 
 ## 5) Data Model Snapshot
-- `users`: account identity, bcrypt password hash, role (`writer|admin`), active flag.
+- `users`: account identity with immutable `username` (login id, max 64), mutable `display_name` (UI name, max 64), bcrypt password hash, role (`writer|admin`), active flag.
 - `posts`: post metadata (title/model/model_version/tags), author snapshot (`author_user_id`, `author_username`).
 - `post_prompt_response_blocks`: ordered prompt/response segments per post (`position >= 1`, unique `(post_id, position)`).
 - `post_comments`: comments and one-level replies via `parent_comment_id`.
@@ -78,6 +79,7 @@ Last updated: 2026-03-02
 - CSRF:
   - signed CSRF cookie + form token match for all state-changing POST endpoints
 - Password policy:
+  - self-service account page at `/account` updates mutable `display_name`
   - min length + upper/lower/digit/symbol + common-password denylist
   - self-service password change requires current password and logs user out after success
   - admin can reset user passwords from `/admin/users` without schema changes
@@ -102,6 +104,10 @@ Last updated: 2026-03-02
   - markdown sanitized by bleach allowlist.
   - KaTeX math rendering in `.rendered-markdown`.
   - code block language badge + copy button via client JS.
+- Display names:
+  - UI prefers the linked user's latest `display_name`, then linked `username`, then stored `author_username` snapshot.
+  - `display_name = NULL` is preserved; startup does not backfill it from `username`.
+  - New post/comment snapshots store the current effective display name for fallback if the linked user later becomes unavailable.
 - Search discovery:
   - `robots.txt` allows public content crawling while disallowing account/admin/new-post areas.
   - `sitemap.xml` emits canonical absolute URLs for `/`, `/about`, and each public post detail page.
@@ -133,6 +139,6 @@ Last updated: 2026-03-02
 
 ## 10) Current Testing Baseline
 - `tests/test_db_init.py`:
-  - verifies startup init path avoids destructive cleanup.
+  - verifies startup init path avoids destructive cleanup and covers display-name migration SQL.
 - `tests/test_security_flows.py`:
-  - CSRF coverage, auth/admin flows, route protections, proxy trust behavior, SQL query-shape checks for search/sort.
+  - CSRF coverage, auth/admin/account flows, route protections, display-name rendering fallback, proxy trust behavior, SQL query-shape checks for search/sort.

@@ -9,7 +9,7 @@
     <div class="data-grid post-meta-grid post-meta-grid--top">
       <div class="post-meta-item">
         <p class="post-meta-label">Author</p>
-        <p class="post-meta-content">{{ post.author_username or "unknown" }}</p>
+        <p class="post-meta-content">{{ post_author_display_name }}</p>
       </div>
       <div class="post-summary-timebar{% if show_updated_at %} post-summary-timebar--dual{% endif %}">
         <span class="post-summary-time-item">
@@ -193,7 +193,7 @@
         {% for item in comments %}
           <article class="card stack comment-card" id="comment-{{ item.comment.id }}">
             <div class="card-head">
-              <strong>{{ item.comment.author_username or "unknown" }}</strong>
+              <strong>{{ item.author_display_name }}</strong>
               <span class="meta">
                 <time data-localize="datetime" datetime="{{ item.comment.created_at.isoformat() }}">{{ item.comment.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
               </span>
@@ -278,7 +278,7 @@
                 {% for reply in item.replies %}
                   <article class="card stack comment-reply-card" id="comment-{{ reply.comment.id }}">
                     <div class="card-head">
-                      <strong>{{ reply.comment.author_username or "unknown" }}</strong>
+                      <strong>{{ reply.author_display_name }}</strong>
                       <span class="meta">
                         <time data-localize="datetime" datetime="{{ reply.comment.created_at.isoformat() }}">{{ reply.comment.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</time>
                       </span>

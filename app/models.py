@@ -21,6 +21,8 @@ from sqlmodel import Field, SQLModel
 
 ROLE_OPTIONS = ["writer", "admin"]
 ALLOWED_ROLES = set(ROLE_OPTIONS)
+USERNAME_MAX_LENGTH = 64
+DISPLAY_NAME_MAX_LENGTH = 64
 
 
 def utcnow() -> datetime:
@@ -33,7 +35,11 @@ class User(SQLModel, table=True):
 
     id: UUID = Field(default_factory=uuid4, primary_key=True, nullable=False)
     username: str = Field(
-        sa_column=Column(String, nullable=False, unique=True, index=True),
+        sa_column=Column(String(USERNAME_MAX_LENGTH), nullable=False, unique=True, index=True),
+    )
+    display_name: str | None = Field(
+        default=None,
+        sa_column=Column(String(DISPLAY_NAME_MAX_LENGTH), nullable=True),
     )
     password_hash: str
     role: str = Field(default="writer", index=True)

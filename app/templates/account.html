@@ -1,0 +1,46 @@
+{% extends "layout.html" %}
+{% block title %}Account - AskLog{% endblock %}
+{% block content %}
+  <section class="page-head">
+    <h1 class="page-title">Account</h1>
+    <p class="lead-inline">Manage your public display name and account settings.</p>
+  </section>
+
+  <section class="stack">
+    <article class="card stack">
+      {% if profile_error %}
+        <p class="error">{{ profile_error }}</p>
+      {% endif %}
+      {% if profile_success %}
+        <p>{{ profile_success }}</p>
+      {% endif %}
+      <form class="form" method="post" action="/account">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="field">
+          <label for="account-username">Username</label>
+          <input id="account-username" value="{{ current_user.username }}" disabled />
+          <p class="meta">This is your immutable login ID.</p>
+        </div>
+        <div class="field">
+          <label for="account-display-name">Display Name</label>
+          <input
+            id="account-display-name"
+            name="display_name"
+            value="{{ form_display_name }}"
+            maxlength="{{ display_name_max_length }}"
+          />
+          <p class="meta">Shown across posts and comments. Leave blank to fall back to your username.</p>
+        </div>
+        <button class="btn btn--primary" type="submit">Save Account</button>
+      </form>
+    </article>
+
+    <article class="card stack">
+      <h2 class="section-title">Password</h2>
+      <p class="meta">Password changes remain in a separate security flow.</p>
+      <div class="button-row">
+        <a class="btn btn--secondary" href="/account/password">Change Password</a>
+      </div>
+    </article>
+  </section>
+{% endblock %}

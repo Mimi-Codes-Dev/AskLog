@@ -35,7 +35,7 @@
                 <a class="nav-link" href="/about">About</a>
                 <a class="nav-link" href="/new">New Post</a>
                 {% if current_user %}
-                  <a class="nav-link" href="/account/password">Change Password</a>
+                  <a class="nav-link" href="/account">Account</a>
                 {% endif %}
                 {% if current_user and current_user.role == "admin" %}
                   <a class="nav-link" href="/admin">Admin</a>
@@ -64,7 +64,12 @@
               </div>
               {% if current_user %}
                 <div class="nav-account">
-                  <span class="small nav-user">Signed in as <strong>{{ current_user.username }}</strong></span>
+                  <span class="small nav-user">
+                    Signed in as <strong>{{ current_user_display_name or current_user.username }}</strong>
+                    {% if (current_user_display_name or current_user.username) != current_user.username %}
+                      <span>({{ current_user.username }})</span>
+                    {% endif %}
+                  </span>
                 </div>
               {% endif %}
             </div>

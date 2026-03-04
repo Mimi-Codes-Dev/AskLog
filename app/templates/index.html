@@ -41,7 +41,7 @@
         <article class="card card--post card--clickable">
           <div class="card-head card-head--post">
             <a class="post-title-link" href="/post/{{ item.post.id }}"><strong>{{ item.post.title }}</strong></a>
-            <span class="post-author-badge" title="{{ item.post.author_username or 'unknown' }}">{{ item.post.author_username or "unknown" }}</span>
+            <span class="post-author-badge" title="{{ item.author_display_name }}">{{ item.author_display_name }}</span>
           </div>
           <div class="post-meta-row" aria-label="Post metadata">
             <span class="meta-pill">

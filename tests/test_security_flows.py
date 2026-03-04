@@ -204,9 +204,15 @@ def client_ctx(monkeypatch):
     app_main.app.dependency_overrides.clear()
 
 
-def _make_user(username: str, role: str = "writer", password: str = "StrongPass1!") -> User:
+def _make_user(
+    username: str,
+    role: str = "writer",
+    password: str = "StrongPass1!",
+    display_name: str | None = None,
+) -> User:
     return User(
         username=username,
+        display_name=display_name,
         password_hash=hash_password(password),
         role=role,
         is_active=True,
@@ -238,6 +244,22 @@ def test_login_accepts_valid_csrf_and_credentials(client_ctx):
     assert response.headers["location"] == "/"
     set_cookie = response.headers.get("set-cookie", "")
     assert "asklog_session=" in set_cookie
+
+
+def test_login_still_uses_username_after_display_name_change(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    fake_session.add(_make_user("alice-login", display_name="Visible Alice"))
+
+    form = client.get("/login")
+    csrf_token = _extract_csrf_token(form.text)
+    response = client.post(
+        "/login",
+        data={"username": "alice-login", "password": "StrongPass1!", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/"
 
 
 def test_login_page_includes_password_toggle_controls(client_ctx):
@@ -461,6 +483,73 @@ def test_admin_users_page_is_accessible_for_admin(client_ctx):
     assert "User Management" in response.text
 
 
+def test_account_page_requires_login(client_ctx):
+    client, _, _, _ = client_ctx
+    response = client.get("/account", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_account_page_renders_profile_form_and_password_link(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    user = _make_user("account-user", display_name="Account Name")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    page = client.get("/account")
+    assert page.status_code == 200
+    assert "Manage your public display name" in page.text
+    assert 'value="Account Name"' in page.text
+    assert 'value="account-user"' in page.text
+    assert 'href="/account/password"' in page.text
+
+
+def test_account_update_requires_csrf_when_authenticated(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    user = _make_user("account-csrf")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    client.get("/account")
+    response = client.post("/account", data={"display_name": "New Name"})
+    assert response.status_code == 403
+
+
+def test_account_update_success_persists_display_name_and_logs(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    user = _make_user("account-save")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    page = client.get("/account")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/account",
+        data={"display_name": "New Name", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/account?updated=1"
+    assert user.display_name == "New Name"
+    assert any(log.action == "account_display_name_update" for log in fake_session.audit_logs)
+
+
+def test_account_update_blank_display_name_clears_value(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    user = _make_user("account-clear", display_name="Visible Name")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: user)
+
+    page = client.get("/account")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/account",
+        data={"display_name": "   ", "csrf_token": csrf_token},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert user.display_name is None
+    assert any(log.action == "account_display_name_update" for log in fake_session.audit_logs)
+
+
 def test_account_password_page_includes_password_toggle_controls(client_ctx):
     client, _, app_main, monkeypatch = client_ctx
     user = _make_user("password-toggle-user")
@@ -593,6 +682,75 @@ def test_admin_reset_user_password_success(client_ctx):
     assert verify_password("StrongPass2!", target.password_hash)
     actions = [log.action for log in fake_session.audit_logs]
     assert "admin_password_reset" in actions
+
+
+def test_admin_create_user_accepts_optional_display_name(client_ctx):
+    client, fake_session, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-create-display", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get("/admin/users")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/admin/users/create",
+        data={
+            "username": "new-user",
+            "display_name": "Shown Name",
+            "password": "StrongPass1!",
+            "role": "writer",
+            "csrf_token": csrf_token,
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    created_user = fake_session.users_by_username["new-user"]
+    assert created_user.display_name == "Shown Name"
+    create_logs = [log for log in fake_session.audit_logs if log.action == "admin_create_user"]
+    assert create_logs[-1].details.get("display_name") == "Shown Name"
+
+
+def test_admin_create_user_rejects_username_longer_than_64(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-create-username-limit", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get("/admin/users")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/admin/users/create",
+        data={
+            "username": "u" * 65,
+            "password": "StrongPass1!",
+            "role": "writer",
+            "csrf_token": csrf_token,
+        },
+    )
+
+    assert response.status_code == 400
+    assert "username must be 64 characters or fewer" in response.text
+
+
+def test_admin_create_user_rejects_display_name_longer_than_64(client_ctx):
+    client, _, app_main, monkeypatch = client_ctx
+    admin = _make_user("admin-create-display-limit", role="admin")
+    monkeypatch.setattr(app_main, "get_optional_user", lambda request, session: admin)
+
+    page = client.get("/admin/users")
+    csrf_token = _extract_csrf_token(page.text)
+    response = client.post(
+        "/admin/users/create",
+        data={
+            "username": "bounded-user",
+            "display_name": "d" * 65,
+            "password": "StrongPass1!",
+            "role": "writer",
+            "csrf_token": csrf_token,
+        },
+    )
+
+    assert response.status_code == 400
+    assert "display name must be 64 characters or fewer" in response.text
 
 
 def test_admin_dashboard_shows_entry_links(client_ctx):
@@ -893,6 +1051,25 @@ def test_index_cards_show_net_vote_score(client_ctx):
     assert "meta-pill--net" in page.text
     assert "Net votes" in page.text
     assert re.search(r'meta-pill-value">\+1<', page.text) is not None
+
+
+def test_index_prefers_latest_display_name_for_linked_author(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    author = _make_user("author-index", display_name="Visible Author")
+    fake_session.add(author)
+    post = Post(
+        author_user_id=author.id,
+        author_username="Old Snapshot",
+        title="display-name-card",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "Visible Author" in page.text
+    assert "Old Snapshot" not in page.text
 
 
 def test_post_detail_queries_use_post_scoped_filters(client_ctx):
@@ -1538,6 +1715,66 @@ def test_post_detail_renders_multiple_prompt_response_blocks(client_ctx):
     assert "Response #2" in page.text
     assert 'data-copy-source="prompt-raw-2"' in page.text
     assert 'data-copy-source="response-raw-2"' in page.text
+
+
+def test_post_detail_prefers_latest_display_names_for_post_and_comments(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    author = _make_user("post-author", display_name="Display Author")
+    commenter = _make_user("comment-author", display_name="Display Commenter")
+    fake_session.add(author)
+    fake_session.add(commenter)
+    post = Post(
+        author_user_id=author.id,
+        author_username="Old Author",
+        title="display-post",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    comment = PostComment(
+        post_id=post.id,
+        author_user_id=commenter.id,
+        author_username="Old Commenter",
+        content="hello",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(comment)
+
+    page = client.get(f"/post/{post.id}")
+    assert page.status_code == 200
+    assert "Display Author" in page.text
+    assert "Display Commenter" in page.text
+    assert "Old Author" not in page.text
+    assert "Old Commenter" not in page.text
+
+
+def test_post_detail_falls_back_to_snapshot_name_when_author_user_missing(client_ctx):
+    client, fake_session, _, _ = client_ctx
+    post = Post(
+        author_user_id=uuid4(),
+        author_username="Snapshot Only",
+        title="snapshot-post",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(post)
+    comment = PostComment(
+        post_id=post.id,
+        author_user_id=uuid4(),
+        author_username="Snapshot Commenter",
+        content="hello",
+        is_deleted=False,
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    fake_session.add(comment)
+
+    page = client.get(f"/post/{post.id}")
+    assert page.status_code == 200
+    assert "Snapshot Only" in page.text
+    assert "Snapshot Commenter" in page.text
 
 
 def test_comment_create_redirects_to_login_when_unauthenticated(client_ctx):
