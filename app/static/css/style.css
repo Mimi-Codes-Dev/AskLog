@@ -228,12 +228,36 @@ a:hover {
 }
 
 .brand {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--color-text);
   margin-right: var(--space-2);
+}
+
+.brand-logo {
+  display: block;
+  width: auto;
+  height: 1.15rem;
+  max-height: 1.15rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.brand > img {
+  width: auto;
+  height: 1.15rem;
+  max-height: 1.15rem;
+  max-width: 2rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.brand-text {
+  line-height: 1;
 }
 
 .brand:hover {
@@ -1391,6 +1415,35 @@ select:focus {
   background: linear-gradient(124deg, #ffffff 0%, #f8fbff 68%, #edf5ff 100%);
 }
 
+.about-brand {
+  margin: 0 0 var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.58rem;
+  color: var(--color-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.about-brand-logo {
+  display: block;
+  width: auto;
+  height: 2.15rem;
+  max-height: 2.15rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.about-brand > img {
+  width: auto;
+  height: 2.15rem;
+  max-height: 2.15rem;
+  max-width: 3.2rem;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
 .eyebrow {
   margin: 0 0 var(--space-2);
   color: var(--color-primary);
@@ -1974,6 +2027,17 @@ select:focus {
     padding: 0.75rem;
   }
 
+  .brand-logo {
+    height: 1.05rem;
+    max-height: 1.05rem;
+  }
+
+  .brand > img {
+    height: 1.05rem;
+    max-height: 1.05rem;
+    max-width: 1.8rem;
+  }
+
   .nav-controls {
     gap: var(--space-1);
   }
@@ -1989,5 +2053,20 @@ select:focus {
 
   .hero {
     padding: var(--space-4);
+  }
+
+  .about-brand {
+    font-size: 1.1rem;
+  }
+
+  .about-brand-logo {
+    height: 1.8rem;
+    max-height: 1.8rem;
+  }
+
+  .about-brand > img {
+    height: 1.8rem;
+    max-height: 1.8rem;
+    max-width: 2.8rem;
   }
 }
