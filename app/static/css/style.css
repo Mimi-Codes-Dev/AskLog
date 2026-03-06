@@ -2,6 +2,10 @@ html[data-theme="dark"] {
   background: #0c1220;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 @media (prefers-color-scheme: dark) {
   html:not([data-theme]) {
     background: #0c1220;
@@ -55,6 +59,7 @@ body {
   font-family: var(--font-sans);
   color: var(--color-text);
   line-height: 1.55;
+  overflow-x: clip;
   background:
     radial-gradient(circle at 12% -24%, var(--bg-accent-1) 0%, transparent 40%),
     radial-gradient(circle at 90% -30%, var(--bg-accent-2) 0%, transparent 34%),
@@ -84,7 +89,8 @@ a:hover {
 }
 
 .site-nav-shell {
-  width: 100vw;
+  width: 100%;
+  max-width: 100%;
   margin: 0;
 }
 
@@ -1195,7 +1201,7 @@ select:focus {
 .post-toc--floating {
   --toc-floating-inset: clamp(5.5rem, 10vh, 7.5rem);
   --toc-outset: 2rem;
-  --content-right: calc((100vw + min(1024px, 100vw - 2rem)) / 2);
+  --content-right: calc((100% + min(1024px, 100% - 2rem)) / 2);
   position: fixed;
   top: var(--toc-floating-inset);
   left: calc(var(--content-right) + var(--toc-outset));
