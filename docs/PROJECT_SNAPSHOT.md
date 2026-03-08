@@ -31,6 +31,7 @@ Last updated: 2026-03-05
 - `app/static/js/*.js`: theme toggle, localized time, post page interactions, prompt/response block editor.
   - includes `google_tag.js` bootstrap for GA4 when production analytics is enabled.
 - `app/static/css/style.css`: design tokens and page/component styles (light/dark theme).
+- `app/static/manifest.webmanifest`: web app metadata for browser/site install surfaces.
 - `scripts/seed_local_data.py`: creates deterministic local writer + sample post for smoke testing.
 
 ## 4) Public HTTP Surface
@@ -113,6 +114,9 @@ Last updated: 2026-03-05
   - `sitemap.xml` emits canonical absolute URLs for `/`, `/about`, and each public post detail page.
   - Production should set `ASKLOG_PUBLIC_BASE_URL` to the final primary public domain; fallback to request origin is mainly for local/preview use.
   - Static sitemap entries (`/`, `/about`) intentionally omit `lastmod`; post detail entries emit `lastmod` from persisted post timestamps.
+- Site icons:
+  - base layout publishes favicon, Apple touch icon, manifest, and 192/512 PNG icon metadata from `app/static/img/icon/`.
+  - `manifest.webmanifest` advertises `AskLog` with `standalone` display and the current light-theme brand/background colors.
 - Comments:
   - top-level sort supports `hot|newest|oldest`.
   - only one reply level is allowed.
