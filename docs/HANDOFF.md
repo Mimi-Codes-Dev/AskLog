@@ -1,5 +1,27 @@
 # AskLog Handoff Log
 
+## 2026-03-09 - Added standard icon metadata and web manifest
+- What changed:
+  - Extended the shared layout `<head>` metadata to publish the new icon assets under `/static/img/icon/`.
+  - Added 192x192 and 512x512 PNG icon declarations, `apple-touch-icon`, `manifest.webmanifest`, and `theme-color`.
+  - Added `app/static/manifest.webmanifest` so browsers and mobile install/bookmark surfaces can discover the AskLog icon set.
+  - Updated project snapshot docs to reflect the new static manifest and icon discovery behavior.
+- Files touched:
+  - `app/templates/layout.html`
+  - `app/static/manifest.webmanifest`
+  - `docs/PROJECT_SNAPSHOT.md`
+  - `docs/HANDOFF.md`
+- Validation performed:
+  - Static review of the layout head tags and manifest contents against the current icon assets in `app/static/img/icon/`.
+  - Confirmed the static file mount already serves `/static/manifest.webmanifest` without backend route changes.
+- Open items:
+  - No service worker or install-prompt work is included; this is icon/metadata coverage only.
+- Next recommended tasks:
+  - Run `python -m pytest -q` locally.
+  - Open `/` and `/about`, inspect `<head>`, and verify `/static/manifest.webmanifest` plus the icon asset URLs return `200`.
+- Risks/notes:
+  - Browser icon updates may require a hard refresh or cache clear before new metadata is picked up.
+
 ## 2026-03-05 - Mutable display names with immutable login usernames
 - What changed:
   - Added nullable `users.display_name` without startup backfill; `NULL` is preserved and UI falls back to `username` at render time.
