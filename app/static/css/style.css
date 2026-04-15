@@ -44,14 +44,15 @@ html {
   --radius-sm: 0.45rem;
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
-  --shadow-sm: 0 1px 2px rgba(16, 33, 61, 0.06);
-  --shadow-md: 0 10px 24px rgba(16, 33, 61, 0.08);
+  --shadow-sm: 0 1px 3px rgba(16, 33, 61, 0.08);
+  --shadow-md: 0 12px 32px rgba(16, 33, 61, 0.12);
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.1s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 body {
@@ -299,12 +300,14 @@ a:hover {
   color: var(--color-muted);
   font-weight: 600;
   white-space: nowrap;
+  transition: all 0.2s ease;
 }
 
 .nav-link:hover {
   background: var(--color-nav-hover);
   color: var(--color-text);
   text-decoration: none;
+  transform: translateY(-1px);
 }
 
 .theme-toggle {
@@ -393,7 +396,7 @@ a:hover {
   padding: var(--space-4);
   background: var(--color-surface);
   box-shadow: var(--shadow-sm);
-  transition: box-shadow 140ms ease, border-color 140ms ease, transform 140ms ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .card:hover {
@@ -1041,6 +1044,11 @@ select:focus {
   font-weight: 600;
   cursor: pointer;
   line-height: 1.2;
+  transition: all 0.2s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
 }
 
 .site-nav .btn {
