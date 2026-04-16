@@ -1177,7 +1177,11 @@ def index(
     post_ids = {post.id for post in posts}
     author_ids = {post.author_user_id for post in posts if post.author_user_id is not None}
     users_by_id = get_users_by_ids(session, author_ids)
-    all_post_votes = session.exec(select(PostVote).order_by(PostVote.created_at.asc())).all()
+    all_post_votes = session.exec(
+        select(PostVote)
+        .where(PostVote.post_id.in_(post_ids))
+        .order_by(PostVote.created_at.asc())
+    ).all()
     post_vote_summary: dict[UUID, dict[str, int]] = {
         post_id: {"up": 0, "down": 0} for post_id in post_ids
     }
@@ -1628,7 +1632,11 @@ def vote_comment(
     if clean_vote not in {"up", "down", "clear"}:
         raise HTTPException(status_code=400, detail="Invalid vote action")
 
-    all_votes = session.exec(select(CommentVote).order_by(CommentVote.created_at.asc())).all()
+    all_votes = session.exec(
+        select(CommentVote)
+        .where(CommentVote.comment_id == comment.id)
+        .order_by(CommentVote.created_at.asc())
+    ).all()
     existing_vote = next(
         (item for item in all_votes if item.comment_id == comment.id and item.user_id == current_user.id),
         None,
